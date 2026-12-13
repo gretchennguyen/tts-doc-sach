@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f4c4c">
+<meta name="description" content="Ứng dụng đọc sách nguyên văn bằng giọng nói trên thiết bị. Văn bản không rời khỏi máy của bạn.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Đọc Sách">
+<title>Đọc Sách Nguyên Văn</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#faf7f0; --surface:#ffffff; --surface2:#f1eadd; --text:#1d2422; --muted:#5d6a66;
+  --accent:#0f4c4c; --accent-text:#ffffff; --accent2:#c96f2e;
+  --border:#ddd3c0; --highlight:#ffe9b8; --danger:#b3261e;
+  --player-bg:rgba(255,255,255,.96); --shadow:0 4px 24px rgba(20,40,38,.16);
+  --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#121614; --surface:#1c2220; --surface2:#242c29;
+    --text:#eef2ef; --muted:#a7b3ae; --accent:#7fd1c0;
+    --accent-text:#0b2422; --accent2:#f0a35e; --border:#33403b;
+    --highlight:#4a3d16; --danger:#ff8a80;
+    --player-bg:rgba(24,30,28,.97); --shadow:0 4px 24px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;
+  font-size:17px; line-height:1.55;
+  padding-bottom:calc(190px + env(safe-area-inset-bottom));
+}
+header{
+  padding:calc(14px + env(safe-area-inset-top)) 18px 10px;
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+}
+header img{width:44px;height:44px;border-radius:10px}
+header h1{font-size:1.35rem;margin:0;line-height:1.2}
+header p{margin:2px 0 0;color:var(--muted);font-size:.92rem}
+main{max-width:860px;margin:0 auto;padding:6px 16px 24px}
+section.card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px;margin:14px 0;
+}
+h2{font-size:1.12rem;margin:0 0 10px}
+h3{font-size:1rem;margin:16px 0 8px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input[type=text],textarea,select{
+  width:100%;padding:12px;border:1px solid var(--border);border-radius:12px;
+  background:var(--bg);color:var(--text);font:inherit;
+}
+textarea{min-height:150px;resize:vertical;line-height:1.6}
+button{
+  font:inherit;border:1px solid var(--border);background:var(--surface2);
+  color:var(--text);border-radius:12px;padding:12px 16px;min-height:52px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+button:active{transform:scale(.98)}
+button.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent);font-weight:700}
+button.danger{color:var(--danger)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 auto}
+.note{color:var(--muted);font-size:.93rem}
+.warn{
+  border:1px solid var(--accent2);border-radius:12px;padding:12px 14px;
+  margin:12px 0;background:var(--surface2);
+}
+.hidden{display:none!important}
+.book-item{
+  display:flex;gap:10px;align-items:center;padding:12px 4px;
+  border-bottom:1px solid var(--border);
+}
+.book-item:last-child{border-bottom:none}
+.book-meta{flex:1;min-width:0}
+.book-title{font-weight:700;overflow-wrap:anywhere}
+.book-sub{color:var(--muted);font-size:.88rem}
+#readerTitle{font-size:1.3rem;margin:0 0 4px;overflow-wrap:anywhere}
+#stats{color:var(--muted);font-size:.93rem;margin:0 0 8px}
+#textView{font-size:1.13rem;line-height:1.85}
+#textView p{margin:0 0 1em}
+.sentence{border-radius:6px;padding:1px 2px;cursor:pointer}
+.sentence.active{background:var(--highlight)}
+#bigView{
+  min-height:42vh;display:flex;align-items:center;justify-content:center;
+  text-align:center;padding:20px 6px;
+}
+#bigSentence{font-size:clamp(1.7rem,6.5vw,2.6rem);line-height:1.45;font-weight:600}
+.mode-toggle{display:flex;gap:8px;margin:10px 0}
+.mode-toggle button{flex:1}
+.mode-toggle button[aria-pressed=true]{background:var(--accent);color:var(--accent-text);border-color:var(--accent);font-weight:700}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--accent)}
+.setting-value{font-variant-numeric:tabular-nums;font-weight:700}
+.checkline{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-weight:400}
+.checkline input{width:24px;height:24px;flex:0 0 auto;margin-top:2px;accent-color:var(--accent)}
+.bookmark-item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.bookmark-item:last-child{border-bottom:none}
+.bookmark-text{flex:1;min-width:0;overflow-wrap:anywhere}
+#player{
+  position:fixed;left:0;right:0;bottom:0;z-index:50;
+  background:var(--player-bg);border-top:1px solid var(--border);
+  box-shadow:var(--shadow);
+  padding:8px 14px calc(10px + env(safe-area-inset-bottom));
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+#playerInner{max-width:860px;margin:0 auto}
+#progressRow{display:flex;align-items:center;gap:10px;font-size:.9rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#seek{flex:1}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
+.controls button{
+  min-width:52px;min-height:56px;padding:6px 4px;font-size:1.25rem;
+  border:none;background:transparent;border-radius:14px;
+}
+.controls button small{display:block;font-size:.62rem;color:var(--muted);margin-top:1px}
+#playBtn{
+  width:78px;height:78px;min-width:78px;border-radius:50%;
+  background:var(--accent);color:var(--accent-text);font-size:2rem;
+  box-shadow:var(--shadow);
+}
+#playBtn small{color:inherit;opacity:.85}
+.file-label{
+  display:flex;align-items:center;justify-content:center;min-height:52px;
+  border:1px dashed var(--border);border-radius:12px;padding:12px;
+  cursor:pointer;text-align:center;font-weight:600;margin:0;
+}
+input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+#toast{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(200px + env(safe-area-inset-bottom));z-index:60;
+  background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;
+  max-width:92vw;text-align:center;box-shadow:var(--shadow);
+}
+@media (min-width:700px){
+  body{font-size:18px}
+  #textView{font-size:1.2rem}
+}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <div style="flex:1;min-width:200px">
+    <h1>Đọc Sách Nguyên Văn</h1>
+    <p>Thả văn bản vào, nghe đọc đúng từng chữ — không tóm tắt, không diễn giải.</p>
+  </div>
+  <button id="installBtn" class="primary hidden" type="button">Cài lên màn hình chính</button>
+</header>
+
+<main>
+  <div id="iosInstall" class="warn hidden">
+    <strong>Cài trên iPhone/iPad:</strong> bấm nút <strong>Chia sẻ</strong> trong Safari,
+    rồi chọn <strong>Thêm vào Màn hình chính</strong> (Add to Home Screen).
+  </div>
+
+  <section class="card" id="addCard">
+    <h2>Thêm sách / văn bản</h2>
+    <label for="bookTitle">Tên sách</label>
+    <input type="text" id="bookTitle" placeholder="Ví dụ: Chương 1 — tên sách" autocomplete="off">
+    <label for="bookText">Nội dung nguyên văn</label>
+    <textarea id="bookText" placeholder="Dán văn bản vào đây… Ứng dụng sẽ đọc đúng nguyên văn, từng câu một."></textarea>
+    <p class="note" id="draftCount">0 ký tự · 0 từ</p>
+    <div class="row">
+      <label class="file-label" for="fileInput">Tải file .txt / .md</label>
+      <input class="visually-hidden" type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown">
+      <button id="pasteBtn" type="button">Dán từ bộ nhớ tạm</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="addBookBtn" class="primary" type="button">Lưu vào thư viện &amp; mở</button>
+    </div>
+    <p class="note">Riêng tư: toàn bộ văn bản chỉ lưu trên thiết bị này (IndexedDB của trình duyệt),
+    không gửi lên máy chủ nào, không qua AI/LLM. Xóa dữ liệu trình duyệt sẽ xóa thư viện — hãy xuất bản sao lưu JSON thỉnh thoảng.</p>
+  </section>
+
+  <section class="card" id="libraryCard">
+    <h2>Thư viện của bạn</h2>
+    <div id="bookList"></div>
+    <p class="note" id="emptyLibrary">Chưa có cuốn nào. Thêm văn bản ở trên để bắt đầu nghe.</p>
+    <h3>Sao lưu thư viện</h3>
+    <div class="row">
+      <button id="exportBtn" type="button">Xuất thư viện (JSON)</button>
+      <label class="file-label" for="importInput">Nhập thư viện (JSON)</label>
+      <input class="visually-hidden" type="file" id="importInput" accept=".json,application/json">
+    </div>
+  </section>
+
+  <section class="card hidden" id="readerCard">
+    <h2 id="readerTitle"></h2>
+    <p id="stats"></p>
+    <div class="mode-toggle" role="group" aria-label="Chế độ xem">
+      <button id="modeFull" type="button" aria-pressed="true">Xem toàn văn</button>
+      <button id="modeBig" type="button" aria-pressed="false">Câu hiện tại (chữ lớn)</button>
+    </div>
+    <p class="note">Chạm vào bất kỳ câu nào để nghe từ câu đó.</p>
+    <div id="textView"></div>
+    <div id="bigView" class="hidden"><div id="bigSentence"></div></div>
+
+    <h3>Dấu trang</h3>
+    <div class="row">
+      <button id="addBookmarkBtn" type="button">Đánh dấu câu hiện tại</button>
+    </div>
+    <div id="bookmarkList"></div>
+
+    <h3>Giọng đọc</h3>
+    <div id="noViVoice" class="warn hidden">
+      <strong>Thiết bị chưa có giọng tiếng Việt.</strong>
+      Hãy cài thêm trong cài đặt hệ điều hành rồi mở lại ứng dụng:
+      Android: Cài đặt → Quản lý chung/Ngôn ngữ → Chuyển văn bản thành giọng nói (hoặc cài giọng tiếng Việt trong ứng dụng Speech Services by Google).
+      iPhone/iPad: Cài đặt → Trợ năng → Nội dung đọc → Giọng nói → Tiếng Việt → tải giọng về.
+      Windows/macOS: cài gói giọng tiếng Việt trong phần Ngôn ngữ/Giọng nói của hệ điều hành.
+    </div>
+    <label for="voiceSelect">Giọng</label>
+    <select id="voiceSelect"></select>
+    <p class="note" id="voiceHint"></p>
+
+    <label for="speedRange">Tốc độ: <span class="setting-value" id="speedValue">1.0×</span></label>
+    <input type="range" id="speedRange" min="0.5" max="2.5" step="0.1" value="1">
+    <label for="pitchRange">Cao độ giọng: <span class="setting-value" id="pitchValue">1.0</span></label>
+    <input type="range" id="pitchRange" min="0.5" max="1.5" step="0.1" value="1">
+    <p class="note">Đổi tốc độ, cao độ hay giọng sẽ áp dụng từ câu tiếp theo, không mất vị trí đang nghe.</p>
+
+    <h3>Hẹn giờ tắt</h3>
+    <div class="row">
+      <select id="sleepSelect" aria-label="Hẹn giờ tắt">
+        <option value="0">Không hẹn giờ</option>
+        <option value="5">5 phút</option>
+        <option value="10">10 phút</option>
+        <option value="15">15 phút</option>
+        <option value="30">30 phút</option>
+        <option value="45">45 phút</option>
+        <option value="60">60 phút</option>
+      </select>
+    </div>
+    <p class="note" id="sleepStatus"></p>
+
+    <label class="checkline">
+      <input type="checkbox" id="wakeLockToggle">
+      <span>Giữ màn hình sáng khi đang nghe (tránh bị dừng giữa chừng)</span>
+    </label>
+    <div class="warn">
+      Lưu ý thật lòng: khi khóa màn hình, nhiều điện thoại sẽ dừng giọng đọc của trình duyệt.
+      Nếu lái xe, hãy bấm <strong>Phát</strong> trước khi đi và không thao tác trên điện thoại khi đang lái;
+      dùng nút trên tai nghe để tạm dừng/tiếp tục nếu máy hỗ trợ.
+    </div>
+  </section>
+</main>
+
+<div id="player" class="hidden" aria-label="Điều khiển nghe">
+  <div id="playerInner">
+    <div id="progressRow">
+      <span id="progressPct">0%</span>
+      <input type="range" id="seek" min="0" max="0" step="1" value="0" aria-label="Vị trí câu">
+      <span id="progressPos">Câu 0/0</span>
+    </div>
+    <div class="controls">
+      <button id="prevParaBtn" type="button" aria-label="Đoạn trước">⏮<small>Đoạn</small></button>
+      <button id="prevBtn" type="button" aria-label="Câu trước">⏪<small>Câu</small></button>
+      <button id="playBtn" type="button" aria-label="Phát hoặc tạm dừng"><span id="playIcon">▶</span><small id="playLabel">Phát</small></button>
+      <button id="nextBtn" type="button" aria-label="Câu tiếp theo">⏩<small>Câu</small></button>
+      <button id="nextParaBtn" type="button" aria-label="Đoạn tiếp theo">⏭<small>Đoạn</small></button>
+      <button id="repeatBtn" type="button" aria-label="Nghe lại câu hiện tại">🔁<small>Lặp câu</small></button>
+      <button id="stopBtn" type="button" aria-label="Dừng hẳn">⏹<small>Dừng</small></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden" role="status"></div>
+<script>
+"use strict";
+/* Đọc Sách Nguyên Văn — TTS trên thiết bị, không máy chủ, không LLM. */
+
+// ===== SPLITTER START (pure functions, also tested in Node) =====
+var ABBREVIATIONS = {
+  "ts":1,"ths":1,"pgs":1,"gs":1,"tp":1,"tr":1,"st":1,"vs":1,"etc":1,
+  "mr":1,"mrs":1,"ms":1,"dr":1,"prof":1,"sr":1,"jr":1,"approx":1,
+  "fig":1,"no":1,"vol":1,"pp":1,"ed":1,"al":1,"m":1,"mme":1,"mlle":1
+};
+var MAX_CHUNK = 200;
+
+function normalizeParagraphs(text) {
+  return String(text == null ? "" : text)
+    .replace(/\r\n?/g, "\n")
+    .split(/\n[ \t]*\n+/)
+    .map(function (p) { return p.replace(/\s+/g, " ").trim(); })
+    .filter(function (p) { return p.length > 0; });
+}
+
+function isUpperStart(ch) {
+  return /[A-ZÀ-Ỹ0-9"“«‘(\[—–]/.test(ch);
+}
+
+// Split one paragraph into sentences without dropping any characters:
+// sentences.join(" ") reproduces the paragraph exactly.
+function splitParagraphSentences(para) {
+  var sentences = [];
+  var start = 0;
+  var i = 0;
+  var n = para.length;
+  while (i < n) {
+    var ch = para[i];
+    if (ch === "." || ch === "!" || ch === "?" || ch === "…" ||
+        ch === "。" || ch === "！" || ch === "？") {
+      var end = i + 1;
+      // Collapse "..." / "?!" runs into one terminator.
+      if (ch === ".") { while (end < n && para[end] === ".") end++; }
+      else { while (end < n && (para[end] === "!" || para[end] === "?")) end++; }
+      var isEllipsis = (ch === "…") || (ch === "." && end - i >= 2);
+      // Include closing quotes/brackets belonging to this sentence.
+      var closeEnd = end;
+      while (closeEnd < n && /["”’»)\]]/.test(para[closeEnd])) closeEnd++;
+      var atEnd = closeEnd >= n;
+      var followedBySpace = !atEnd && para[closeEnd] === " ";
+      var cjkTerminator = (ch === "。" || ch === "！" || ch === "？");
+      if (atEnd || followedBySpace || cjkTerminator) {
+        var nextCh = "";
+        if (followedBySpace) {
+          var j = closeEnd;
+          while (j < n && para[j] === " ") j++;
+          nextCh = j < n ? para[j] : "";
+        }
+        var boundary = true;
+        if (ch === "." && !isEllipsis) {
+          var before = para.slice(start, i);
+          var wordMatch = before.match(/([A-Za-zÀ-ỹ]+)$/);
+          var word = wordMatch ? wordMatch[1].toLowerCase() : "";
+          var prevCh = i > 0 ? para[i - 1] : "";
+          var afterCh = end < n ? para[end] : "";
+          if (/\d/.test(prevCh) && /\d/.test(afterCh)) boundary = false; // 3.14
+          else if (ABBREVIATIONS[word]) boundary = false;                 // TS. Nguyễn…
+          else if (word.length === 1 && /[A-ZÀ-Ỹ]/.test(prevCh)) boundary = false; // initial
+          else if (/(?:^|\s)(?:[A-Za-zÀ-ỹ]\.)+$/.test(para.slice(start, end))) boundary = false; // e.g. i.e. p.m.
+          else if (nextCh && !isUpperStart(nextCh)) boundary = false;
+        }
+        if (isEllipsis && nextCh && !isUpperStart(nextCh)) boundary = false;
+        if (boundary) {
+          sentences.push(para.slice(start, closeEnd).trim());
+          start = closeEnd;
+          while (start < n && para[start] === " ") start++;
+          i = start;
+          continue;
+        }
+      }
+      i = end;
+      continue;
+    }
+    i++;
+  }
+  if (start < n) {
+    var tail = para.slice(start).trim();
+    if (tail) sentences.push(tail);
+  }
+  return sentences;
+}
+
+// Chunk an over-long sentence at clause boundaries, losing nothing:
+// chunks.join(" ") reproduces the sentence exactly.
+function chunkLongSentence(sentence) {
+  if (sentence.length <= MAX_CHUNK) return [sentence];
+  var chunks = [];
+  var rest = sentence;
+  while (rest.length > MAX_CHUNK) {
+    var window = rest.slice(0, MAX_CHUNK);
+    var cut = -1;
+    var m;
+    var re = /[,;:—–]\s/g;
+    while ((m = re.exec(window)) !== null) {
+      if (m.index > MAX_CHUNK * 0.35) cut = m.index + 1; // keep delimiter, cut before space
+    }
+    if (cut === -1) cut = window.lastIndexOf(" ");
+    if (cut <= 0) cut = MAX_CHUNK;
+    chunks.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).replace(/^\s+/, "");
+  }
+  if (rest.trim()) chunks.push(rest.trim());
+  return chunks;
+}
+
+// Returns [{text, para}] — every character of the normalized text is kept.
+function splitText(text) {
+  var out = [];
+  var paras = normalizeParagraphs(text);
+  paras.forEach(function (para, paraIdx) {
+    splitParagraphSentences(para).forEach(function (sentence) {
+      chunkLongSentence(sentence).forEach(function (chunk) {
+        out.push({ text: chunk, para: paraIdx });
+      });
+    });
+  });
+  return out;
+}
+
+function detectLanguage(text) {
+  var sample = String(text || "").slice(0, 4000);
+  var han = (sample.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (han > 20 && han / Math.max(sample.length, 1) > 0.05) return "zh";
+  var viMarks = (sample.match(/[ăâđêôơưảãạằắẳẵặầấẩẫậẻẽẹềếểễệỉĩịỏõọồốổỗộờớởỡợủũụừứửữựỳýỷỹỵ]/gi) || []).length;
+  if (viMarks >= 3) return "vi";
+  var frWords = (sample.toLowerCase().match(/\b(le|la|les|des|une|est|dans|qui|pour|avec|sur|plus|être|aux|du|au|et|de|je|il|elle|nous|vous|ils)\b/g) || []).length;
+  var frMarks = (sample.match(/[àâçéèêëîïôùûüÿœæ]/gi) || []).length;
+  if (frWords >= 6 || (frWords >= 3 && frMarks >= 2)) return "fr";
+  return "en";
+}
+// ===== SPLITTER END =====
+
+// ===== Storage: IndexedDB with localStorage fallback =====
+var DB_NAME = "doc-sach-nguyen-van";
+var LS_KEY = "doc-sach-nguyen-van-books";
+var idbPromise = null;
+
+function openDb() {
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise(function (resolve) {
+    if (!window.indexedDB) { resolve(null); return; }
+    var req;
+    try { req = indexedDB.open(DB_NAME, 1); } catch (e) { resolve(null); return; }
+    req.onupgradeneeded = function () {
+      var db = req.result;
+      if (!db.objectStoreNames.contains("books")) db.createObjectStore("books", { keyPath: "id" });
+    };
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { resolve(null); };
+  });
+  return idbPromise;
+}
+
+function idbAll(db) {
+  return new Promise(function (resolve) {
+    var out = [];
+    var tx = db.transaction("books", "readonly");
+    var cursorReq = tx.objectStore("books").openCursor();
+    cursorReq.onsuccess = function () {
+      var cursor = cursorReq.result;
+      if (cursor) { out.push(cursor.value); cursor.continue(); }
+      else resolve(out);
+    };
+    cursorReq.onerror = function () { resolve(out); };
+  });
+}
+
+function idbPut(db, book) {
+  return new Promise(function (resolve) {
+    var tx = db.transaction("books", "readwrite");
+    tx.objectStore("books").put(book);
+    tx.oncomplete = function () { resolve(true); };
+    tx.onerror = function () { resolve(false); };
+  });
+}
+
+function idbDelete(db, id) {
+  return new Promise(function (resolve) {
+    var tx = db.transaction("books", "readwrite");
+    tx.objectStore("books").delete(id);
+    tx.oncomplete = function () { resolve(true); };
+    tx.onerror = function () { resolve(false); };
+  });
+}
+
+function lsLoad() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); }
+  catch (e) { return []; }
+}
+function lsSave(books) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(books)); return true; }
+  catch (e) { return false; }
+}
+
+var store = {
+  books: [],
+  useIdb: false,
+  load: function () {
+    return openDb().then(function (db) {
+      if (db) {
+        store.useIdb = true;
+        store.db = db;
+        return idbAll(db).then(function (books) { store.books = books || []; });
+      }
+      store.books = lsLoad();
+    }).then(function () {
+      store.books.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    });
+  },
+  saveBook: function (book) {
+    book.updatedAt = Date.now();
+    var idx = store.books.findIndex(function (b) { return b.id === book.id; });
+    if (idx >= 0) store.books[idx] = book; else store.books.unshift(book);
+    if (store.useIdb && store.db) return idbPut(store.db, book);
+    return Promise.resolve(lsSave(store.books));
+  },
+  deleteBook: function (id) {
+    store.books = store.books.filter(function (b) { return b.id !== id; });
+    if (store.useIdb && store.db) return idbDelete(store.db, id);
+    return Promise.resolve(lsSave(store.books));
+  }
+};
+
+function newId() {
+  return "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+}
+</script>
+<script>
+"use strict";
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {};
+  ["installBtn","iosInstall","bookTitle","bookText","draftCount","fileInput","pasteBtn",
+   "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
+   "readerTitle","stats","modeFull","modeBig","textView","bigView","bigSentence",
+   "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
+   "speedRange","speedValue","pitchRange","pitchValue","sleepSelect","sleepStatus",
+   "wakeLockToggle","player","seek","progressPct","progressPos","prevParaBtn",
+   "prevBtn","playBtn","playIcon","playLabel","nextBtn","nextParaBtn","repeatBtn",
+   "stopBtn","toast"].forEach(function (id) { els[id] = $(id); });
+
+  var current = null;        // current book object
+  var sentences = [];        // [{text, para}]
+  var remainingWordsFrom = [0];
+  var idx = 0;               // current sentence index
+  var playing = false;       // user intent: speaking
+  var userPaused = false;
+  var speakToken = 0;        // invalidates stale utterance callbacks
+  var voices = [];
+  var bigMode = false;
+  var wakeLock = null;
+  var sleepTimerId = null;
+  var sleepEndsAt = 0;
+  var saveTimer = null;
+  var deferredInstall = null;
+
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove("hidden");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { els.toast.classList.add("hidden"); }, 3200);
+  }
+
+  function countWords(text) {
+    var m = String(text || "").trim().match(/\S+/g);
+    return m ? m.length : 0;
+  }
+
+  function fmtMinutes(mins) {
+    if (!isFinite(mins) || mins <= 0) return "0 phút";
+    if (mins < 1) return "dưới 1 phút";
+    if (mins < 60) return "khoảng " + Math.round(mins) + " phút";
+    var h = Math.floor(mins / 60), m = Math.round(mins % 60);
+    return "khoảng " + h + " giờ" + (m ? " " + m + " phút" : "");
+  }
+
+  // ---------- Library UI ----------
+  function renderLibrary() {
+    els.bookList.innerHTML = "";
+    els.emptyLibrary.classList.toggle("hidden", store.books.length > 0);
+    store.books.forEach(function (book) {
+      if (!book.sentenceCount) book.sentenceCount = splitText(book.text).length;
+      var total = book.sentenceCount;
+      var pos = Math.min(book.position || 0, Math.max(total - 1, 0));
+      var pct = total ? Math.round(((pos + 1) / total) * 100) : 0;
+      var row = document.createElement("div");
+      row.className = "book-item";
+      var meta = document.createElement("div");
+      meta.className = "book-meta";
+      var t = document.createElement("div");
+      t.className = "book-title";
+      t.textContent = book.title || "Không tên";
+      var sub = document.createElement("div");
+      sub.className = "book-sub";
+      sub.textContent = countWords(book.text).toLocaleString("vi-VN") + " từ · đã nghe tới câu " +
+        (total ? pos + 1 : 0) + "/" + total + " (" + pct + "%)";
+      meta.appendChild(t); meta.appendChild(sub);
+      var openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "primary";
+      openBtn.textContent = "Mở nghe";
+      openBtn.addEventListener("click", function () { openBook(book.id, true); });
+      var delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "danger";
+      delBtn.textContent = "Xóa";
+      delBtn.setAttribute("aria-label", "Xóa " + (book.title || "sách"));
+      delBtn.addEventListener("click", function () {
+        if (!confirm("Xóa hẳn cuốn này khỏi thiết bị?")) return;
+        if (current && current.id === book.id) closeReader();
+        store.deleteBook(book.id).then(renderLibrary);
+      });
+      row.appendChild(meta); row.appendChild(openBtn); row.appendChild(delBtn);
+      els.bookList.appendChild(row);
+    });
+  }
+
+  function closeReader() {
+    stopSpeaking();
+    current = null; sentences = []; idx = 0;
+    els.readerCard.classList.add("hidden");
+    els.player.classList.add("hidden");
+  }
+
+  // ---------- Reader ----------
+  function openBook(id, scroll) {
+    var book = store.books.find(function (b) { return b.id === id; });
+    if (!book) return;
+    stopSpeaking();
+    current = book;
+    sentences = splitText(book.text);
+    book.sentenceCount = sentences.length;
+    remainingWordsFrom = new Array(sentences.length + 1).fill(0);
+    for (var ri = sentences.length - 1; ri >= 0; ri--) {
+      remainingWordsFrom[ri] = remainingWordsFrom[ri + 1] + countWords(sentences[ri].text);
+    }
+    idx = Math.min(Math.max(book.position || 0, 0), Math.max(sentences.length - 1, 0));
+    els.readerTitle.textContent = book.title || "Không tên";
+    els.speedRange.value = book.speed || 1;
+    els.pitchRange.value = book.pitch || 1;
+    updateSpeedPitchLabels();
+    populateVoices();
+    renderText();
+    renderBookmarks();
+    updateStats();
+    updateProgress();
+    els.readerCard.classList.remove("hidden");
+    els.player.classList.remove("hidden");
+    setPlayUi(false);
+    if (scroll) els.readerCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    highlight(false);
+  }
+
+  function renderText() {
+    els.textView.innerHTML = "";
+    var paraEl = null, lastPara = -1;
+    sentences.forEach(function (s, i) {
+      if (s.para !== lastPara) {
+        paraEl = document.createElement("p");
+        els.textView.appendChild(paraEl);
+        lastPara = s.para;
+      }
+      var span = document.createElement("span");
+      span.className = "sentence";
+      span.id = "sent-" + i;
+      span.textContent = s.text;
+      span.addEventListener("click", function () { jumpTo(i, true); });
+      paraEl.appendChild(span);
+      paraEl.appendChild(document.createTextNode(" "));
+    });
+  }
+
+  function updateStats() {
+    if (!current) return;
+    var words = countWords(current.text);
+    var remainingWords = remainingWordsFrom[idx] || 0;
+    var rate = parseFloat(els.speedRange.value) || 1;
+    var remainingMins = remainingWords / (150 * rate);
+    els.stats.textContent =
+      words.toLocaleString("vi-VN") + " từ · " +
+      current.text.length.toLocaleString("vi-VN") + " ký tự · " +
+      sentences.length + " câu · còn " + fmtMinutes(remainingMins) + " nghe";
+  }
+
+  function updateProgress() {
+    var total = sentences.length;
+    els.seek.max = Math.max(total - 1, 0);
+    els.seek.value = idx;
+    var pct = total ? Math.round(((idx + 1) / total) * 100) : 0;
+    els.progressPct.textContent = pct + "%";
+    els.progressPos.textContent = "Câu " + (total ? idx + 1 : 0) + "/" + total;
+  }
+
+  function highlight(scroll) {
+    var prev = els.textView.querySelector(".sentence.active");
+    if (prev) prev.classList.remove("active");
+    var el = $("sent-" + idx);
+    if (el) {
+      el.classList.add("active");
+      if (scroll && !bigMode) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    els.bigSentence.textContent = sentences[idx] ? sentences[idx].text : "";
+    updateProgress();
+    updateStats();
+  }
+
+  function savePositionSoon() {
+    if (!current) return;
+    current.position = idx;
+    current.speed = parseFloat(els.speedRange.value) || 1;
+    current.pitch = parseFloat(els.pitchRange.value) || 1;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      if (current) store.saveBook(current).then(renderLibrary);
+    }, 600);
+  }
+
+  // ---------- Voices ----------
+  function langName(code) {
+    return { vi: "tiếng Việt", en: "tiếng Anh", fr: "tiếng Pháp", zh: "tiếng Trung" }[code] || code;
+  }
+
+  function loadVoices() {
+    if (!("speechSynthesis" in window)) return;
+    voices = speechSynthesis.getVoices() || [];
+    populateVoices();
+  }
+
+  function populateVoices() {
+    var hasVi = voices.some(function (v) { return /^vi\b/i.test(v.lang || ""); });
+    els.noViVoice.classList.toggle("hidden", hasVi || voices.length === 0);
+    var selected = current ? (current.voiceURI || "") : "";
+    els.voiceSelect.innerHTML = "";
+    var auto = document.createElement("option");
+    auto.value = "";
+    auto.textContent = "Tự động theo ngôn ngữ văn bản (khuyên dùng)";
+    els.voiceSelect.appendChild(auto);
+    var sorted = voices.slice().sort(function (a, b) {
+      var rank = function (v) {
+        var l = (v.lang || "").toLowerCase();
+        if (l.indexOf("vi") === 0) return 0;
+        if (l.indexOf("en") === 0) return 1;
+        if (l.indexOf("fr") === 0) return 2;
+        if (l.indexOf("zh") === 0) return 3;
+        return 4;
+      };
+      return rank(a) - rank(b) || a.name.localeCompare(b.name);
+    });
+    sorted.forEach(function (v) {
+      var opt = document.createElement("option");
+      opt.value = v.voiceURI;
+      opt.textContent = v.name + " (" + v.lang + ")" + (v.default ? " · mặc định" : "");
+      els.voiceSelect.appendChild(opt);
+    });
+    els.voiceSelect.value = selected;
+    if (els.voiceSelect.value !== selected) els.voiceSelect.value = "";
+    updateVoiceHint();
+  }
+
+  function pickVoice() {
+    if (!voices.length) return null;
+    var chosenURI = current ? (current.voiceURI || "") : "";
+    if (chosenURI) {
+      var chosen = voices.find(function (v) { return v.voiceURI === chosenURI; });
+      if (chosen) return chosen;
+    }
+    var lang = current ? detectLanguage(current.text) : "vi";
+    var match = voices.find(function (v) {
+      return (v.lang || "").toLowerCase().indexOf(lang) === 0;
+    });
+    if (match) return match;
+    return voices.find(function (v) { return /^vi\b/i.test(v.lang || ""); }) ||
+           voices.find(function (v) { return v.default; }) || voices[0];
+  }
+
+  function updateVoiceHint() {
+    if (!current) { els.voiceHint.textContent = ""; return; }
+    var lang = detectLanguage(current.text);
+    var voice = pickVoice();
+    els.voiceHint.textContent = "Văn bản có vẻ là " + langName(lang) + "." +
+      (voice ? " Giọng sẽ dùng: " + voice.name + " (" + voice.lang + ")." :
+               " Thiết bị chưa báo giọng nào — hãy bấm Phát thử, hoặc cài giọng trong cài đặt hệ điều hành.");
+  }
+
+  // ---------- Speech engine ----------
+  function setPlayUi(isPlaying) {
+    els.playIcon.textContent = isPlaying ? "⏸" : "▶";
+    els.playLabel.textContent = isPlaying ? "Tạm dừng" : "Phát";
+  }
+
+  function speakCurrent() {
+    if (!current || !sentences.length) return;
+    if (!("speechSynthesis" in window)) {
+      toast("Trình duyệt này không hỗ trợ đọc giọng nói.");
+      return;
+    }
+    var token = ++speakToken;
+    var utter = new SpeechSynthesisUtterance(sentences[idx].text);
+    var voice = pickVoice();
+    if (voice) { utter.voice = voice; utter.lang = voice.lang; }
+    else utter.lang = { vi: "vi-VN", en: "en-US", fr: "fr-FR", zh: "zh-CN" }[detectLanguage(current.text)] || "vi-VN";
+    utter.rate = parseFloat(els.speedRange.value) || 1;
+    utter.pitch = parseFloat(els.pitchRange.value) || 1;
+    utter.onend = function () {
+      if (token !== speakToken || !playing || userPaused) return;
+      if (idx < sentences.length - 1) {
+        idx++;
+        highlight(true);
+        savePositionSoon();
+        speakCurrent();
+      } else {
+        playing = false;
+        setPlayUi(false);
+        releaseWakeLock();
+        savePositionSoon();
+        toast("Đã nghe hết cuốn này.");
+      }
+    };
+    utter.onerror = function (ev) {
+      if (token !== speakToken) return;
+      if (ev.error === "interrupted" || ev.error === "canceled") return;
+      // Skip nothing silently: retry the same sentence once, then stop loudly.
+      if (!utter._retried) {
+        utter._retried = true;
+        setTimeout(function () {
+          if (token === speakToken && playing && !userPaused) speakCurrent();
+        }, 400);
+      } else {
+        playing = false;
+        setPlayUi(false);
+        toast("Giọng đọc gặp lỗi (" + ev.error + "). Hãy thử đổi giọng rồi bấm Phát.");
+      }
+    };
+    highlight(true);
+    speechSynthesis.speak(utter);
+    updateMediaSession();
+  }
+
+  function startPlaying() {
+    if (!current || !sentences.length) { toast("Hãy mở một cuốn trong thư viện trước."); return; }
+    if (userPaused && speechSynthesis.speaking && speechSynthesis.paused) {
+      userPaused = false;
+      playing = true;
+      speechSynthesis.resume();
+      // Some browsers silently drop a paused utterance; verify shortly after.
+      setTimeout(function () {
+        if (playing && !userPaused && !speechSynthesis.speaking) speakCurrent();
+      }, 600);
+    } else {
+      userPaused = false;
+      playing = true;
+      speechSynthesis.cancel();
+      speakCurrent();
+    }
+    setPlayUi(true);
+    requestWakeLockIfWanted();
+    updateMediaSession();
+  }
+
+  function pauseSpeaking() {
+    if (!playing) return;
+    userPaused = true;
+    playing = false;
+    if ("speechSynthesis" in window) speechSynthesis.pause();
+    setPlayUi(false);
+    savePositionSoon();
+    releaseWakeLock();
+    updateMediaSession();
+  }
+
+  function stopSpeaking() {
+    playing = false;
+    userPaused = false;
+    speakToken++;
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    setPlayUi(false);
+    releaseWakeLock();
+    if (current) savePositionSoon();
+    updateMediaSession();
+  }
+
+  function jumpTo(newIdx, autoplay) {
+    if (!sentences.length) return;
+    idx = Math.min(Math.max(newIdx, 0), sentences.length - 1);
+    highlight(true);
+    savePositionSoon();
+    if (!autoplay && !playing && userPaused) {
+      userPaused = false;
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    }
+    if (autoplay || playing) {
+      userPaused = false;
+      playing = true;
+      speechSynthesis.cancel();
+      speakCurrent();
+      setPlayUi(true);
+      requestWakeLockIfWanted();
+    }
+  }
+
+  function jumpParagraph(dir) {
+    if (!sentences.length) return;
+    var para = sentences[idx].para;
+    var target = idx;
+    if (dir > 0) {
+      target = sentences.findIndex(function (s) { return s.para > para; });
+      if (target === -1) target = sentences.length - 1;
+    } else {
+      var firstOfPara = sentences.findIndex(function (s) { return s.para === para; });
+      if (idx > firstOfPara) target = firstOfPara;
+      else {
+        target = 0;
+        for (var i = idx - 1; i >= 0; i--) {
+          if (sentences[i].para < para) {
+            var p = sentences[i].para;
+            target = sentences.findIndex(function (s) { return s.para === p; });
+            break;
+          }
+        }
+      }
+    }
+    jumpTo(target, playing);
+  }
+
+  // Watchdog: Chrome sometimes auto-pauses long speech; nudge it back.
+  setInterval(function () {
+    if (playing && !userPaused && "speechSynthesis" in window &&
+        speechSynthesis.speaking && speechSynthesis.paused) {
+      speechSynthesis.resume();
+    }
+  }, 4000);
+
+  // ---------- Wake Lock ----------
+  function requestWakeLockIfWanted() {
+    if (!els.wakeLockToggle.checked || !("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then(function (lock) {
+      wakeLock = lock;
+      lock.addEventListener("release", function () { wakeLock = null; });
+    }).catch(function () { /* not fatal */ });
+  }
+  function releaseWakeLock() {
+    if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && playing) requestWakeLockIfWanted();
+    if (document.visibilityState === "hidden") savePositionSoon();
+  });
+
+  // ---------- MediaSession ----------
+  function updateMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      if (current && window.MediaMetadata) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: current.title || "Đọc Sách Nguyên Văn",
+          artist: "Câu " + (idx + 1) + "/" + sentences.length,
+          artwork: [{ src: "icon-512.png", sizes: "512x512", type: "image/png" }]
+        });
+      }
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+    } catch (e) { /* optional */ }
+  }
+  if ("mediaSession" in navigator) {
+    var ms = navigator.mediaSession;
+    var setHandler = function (action, fn) {
+      try { ms.setActionHandler(action, fn); } catch (e) { /* unsupported */ }
+    };
+    setHandler("play", startPlaying);
+    setHandler("pause", pauseSpeaking);
+    setHandler("stop", stopSpeaking);
+    setHandler("previoustrack", function () { jumpTo(idx - 1, playing); });
+    setHandler("nexttrack", function () { jumpTo(idx + 1, playing); });
+    setHandler("seekbackward", function () { jumpTo(idx - 1, playing); });
+    setHandler("seekforward", function () { jumpTo(idx + 1, playing); });
+  }
+
+  // ---------- Bookmarks ----------
+  function renderBookmarks() {
+    els.bookmarkList.innerHTML = "";
+    if (!current || !current.bookmarks || !current.bookmarks.length) {
+      var p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "Chưa có dấu trang nào cho cuốn này.";
+      els.bookmarkList.appendChild(p);
+      return;
+    }
+    current.bookmarks.slice().sort(function (a, b) { return a.idx - b.idx; })
+      .forEach(function (bm) {
+        var row = document.createElement("div");
+        row.className = "bookmark-item";
+        var txt = document.createElement("div");
+        txt.className = "bookmark-text";
+        var sent = sentences[bm.idx] ? sentences[bm.idx].text : "";
+        txt.textContent = "Câu " + (bm.idx + 1) + (bm.note ? " — " + bm.note : "") +
+          (sent ? ": " + sent.slice(0, 90) + (sent.length > 90 ? "…" : "") : "");
+        var go = document.createElement("button");
+        go.type = "button"; go.textContent = "Nghe từ đây";
+        go.addEventListener("click", function () { jumpTo(bm.idx, true); });
+        var del = document.createElement("button");
+        del.type = "button"; del.className = "danger"; del.textContent = "Xóa";
+        del.addEventListener("click", function () {
+          current.bookmarks = current.bookmarks.filter(function (b) { return b !== bm; });
+          store.saveBook(current).then(renderBookmarks);
+        });
+        row.appendChild(txt); row.appendChild(go); row.appendChild(del);
+        els.bookmarkList.appendChild(row);
+      });
+  }
+
+  // ---------- Sleep timer ----------
+  function clearSleepTimer() {
+    if (sleepTimerId) clearInterval(sleepTimerId);
+    sleepTimerId = null; sleepEndsAt = 0;
+    els.sleepStatus.textContent = "";
+  }
+  els.sleepSelect.addEventListener("change", function () {
+    clearSleepTimer();
+    var mins = parseInt(els.sleepSelect.value, 10) || 0;
+    if (!mins) return;
+    sleepEndsAt = Date.now() + mins * 60000;
+    var tick = function () {
+      var remain = sleepEndsAt - Date.now();
+      if (remain <= 0) {
+        clearSleepTimer();
+        els.sleepSelect.value = "0";
+        stopSpeaking();
+        toast("Hết giờ hẹn — đã dừng và lưu vị trí.");
+        return;
+      }
+      var s = Math.ceil(remain / 1000);
+      els.sleepStatus.textContent = "Sẽ dừng sau " + Math.floor(s / 60) + " phút " +
+        String(s % 60).padStart(2, "0") + " giây.";
+    };
+    tick();
+    sleepTimerId = setInterval(tick, 1000);
+  });
+
+  // ---------- Controls wiring ----------
+  els.playBtn.addEventListener("click", function () {
+    if (playing) pauseSpeaking(); else startPlaying();
+  });
+  els.stopBtn.addEventListener("click", stopSpeaking);
+  els.prevBtn.addEventListener("click", function () { jumpTo(idx - 1, playing); });
+  els.nextBtn.addEventListener("click", function () { jumpTo(idx + 1, playing); });
+  els.prevParaBtn.addEventListener("click", function () { jumpParagraph(-1); });
+  els.nextParaBtn.addEventListener("click", function () { jumpParagraph(1); });
+  els.repeatBtn.addEventListener("click", function () { jumpTo(idx, true); });
+  els.seek.addEventListener("input", function () {
+    idx = parseInt(els.seek.value, 10) || 0;
+    highlight(false);
+  });
+  els.seek.addEventListener("change", function () {
+    jumpTo(parseInt(els.seek.value, 10) || 0, playing);
+  });
+
+  function updateSpeedPitchLabels() {
+    els.speedValue.textContent = (parseFloat(els.speedRange.value) || 1).toFixed(1) + "×";
+    els.pitchValue.textContent = (parseFloat(els.pitchRange.value) || 1).toFixed(1);
+  }
+  els.speedRange.addEventListener("input", function () {
+    updateSpeedPitchLabels(); updateStats(); savePositionSoon();
+  });
+  els.pitchRange.addEventListener("input", function () {
+    updateSpeedPitchLabels(); savePositionSoon();
+  });
+  els.voiceSelect.addEventListener("change", function () {
+    if (!current) return;
+    current.voiceURI = els.voiceSelect.value || "";
+    store.saveBook(current);
+    updateVoiceHint();
+    toast("Giọng mới sẽ áp dụng từ câu tiếp theo.");
+  });
+  els.wakeLockToggle.addEventListener("change", function () {
+    if (els.wakeLockToggle.checked && playing) requestWakeLockIfWanted();
+    if (!els.wakeLockToggle.checked) releaseWakeLock();
+  });
+
+  els.modeFull.addEventListener("click", function () { setBigMode(false); });
+  els.modeBig.addEventListener("click", function () { setBigMode(true); });
+  function setBigMode(on) {
+    bigMode = on;
+    els.modeFull.setAttribute("aria-pressed", String(!on));
+    els.modeBig.setAttribute("aria-pressed", String(on));
+    els.textView.classList.toggle("hidden", on);
+    els.bigView.classList.toggle("hidden", !on);
+    highlight(false);
+  }
+
+  els.addBookmarkBtn.addEventListener("click", function () {
+    if (!current) return;
+    var note = prompt("Ghi chú cho dấu trang ở câu " + (idx + 1) + " (có thể để trống):", "");
+    if (note === null) return;
+    current.bookmarks = current.bookmarks || [];
+    current.bookmarks.push({ idx: idx, note: note.trim(), createdAt: Date.now() });
+    store.saveBook(current).then(renderBookmarks);
+    toast("Đã đánh dấu câu " + (idx + 1) + ".");
+  });
+
+  // ---------- Add book ----------
+  function updateDraftCount() {
+    var text = els.bookText.value;
+    els.draftCount.textContent = text.length.toLocaleString("vi-VN") + " ký tự · " +
+      countWords(text).toLocaleString("vi-VN") + " từ";
+  }
+  els.bookText.addEventListener("input", updateDraftCount);
+
+  els.fileInput.addEventListener("change", function () {
+    var file = els.fileInput.files && els.fileInput.files[0];
+    if (!file) return;
+    file.text().then(function (text) {
+      els.bookText.value = text;
+      if (!els.bookTitle.value.trim()) {
+        els.bookTitle.value = file.name.replace(/\.(txt|md)$/i, "");
+      }
+      updateDraftCount();
+      toast("Đã nạp file " + file.name + ".");
+    }).catch(function () { toast("Không đọc được file này."); });
+    els.fileInput.value = "";
+  });
+
+  els.pasteBtn.addEventListener("click", function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      toast("Trình duyệt không cho dán tự động — hãy nhấn giữ vào ô văn bản rồi chọn Dán.");
+      els.bookText.focus();
+      return;
+    }
+    navigator.clipboard.readText().then(function (text) {
+      if (text) { els.bookText.value = text; updateDraftCount(); }
+      else toast("Bộ nhớ tạm đang trống.");
+    }).catch(function () {
+      toast("Chưa được cấp quyền đọc bộ nhớ tạm — hãy dán thủ công vào ô văn bản.");
+      els.bookText.focus();
+    });
+  });
+
+  els.addBookBtn.addEventListener("click", function () {
+    var text = els.bookText.value.trim();
+    if (!text) { toast("Hãy dán hoặc tải văn bản vào trước."); return; }
+    var title = els.bookTitle.value.trim() ||
+      text.split(/\n/)[0].slice(0, 60) || "Không tên";
+    var book = {
+      id: newId(), title: title, text: text,
+      position: 0, speed: 1, pitch: 1, voiceURI: "",
+      bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
+    };
+    store.saveBook(book).then(function () {
+      els.bookTitle.value = "";
+      els.bookText.value = "";
+      updateDraftCount();
+      renderLibrary();
+      openBook(book.id, true);
+      toast("Đã lưu vào thư viện trên thiết bị này.");
+    });
+  });
+
+  // ---------- Export / import ----------
+  els.exportBtn.addEventListener("click", function () {
+    var payload = {
+      app: "doc-sach-nguyen-van", version: 1,
+      exportedAt: new Date().toISOString(), books: store.books
+    };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "thu-vien-doc-sach.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  });
+
+  els.importInput.addEventListener("change", function () {
+    var file = els.importInput.files && els.importInput.files[0];
+    if (!file) return;
+    file.text().then(function (raw) {
+      var data = JSON.parse(raw);
+      var books = Array.isArray(data) ? data : data.books;
+      if (!Array.isArray(books)) throw new Error("bad format");
+      var existing = {};
+      store.books.forEach(function (b) { existing[b.id] = true; });
+      var chain = Promise.resolve();
+      var added = 0;
+      books.forEach(function (b) {
+        if (!b || typeof b.text !== "string" || !b.text.trim()) return;
+        var book = {
+          id: (b.id && !existing[b.id]) ? b.id : newId(),
+          title: String(b.title || "Không tên"),
+          text: b.text,
+          position: b.position || 0,
+          speed: b.speed || 1, pitch: b.pitch || 1,
+          voiceURI: b.voiceURI || "",
+          bookmarks: Array.isArray(b.bookmarks) ? b.bookmarks : [],
+          createdAt: b.createdAt || Date.now(), updatedAt: Date.now()
+        };
+        added++;
+        chain = chain.then(function () { return store.saveBook(book); });
+      });
+      return chain.then(function () {
+        renderLibrary();
+        toast(added ? "Đã nhập " + added + " cuốn vào thư viện." : "File không có cuốn sách hợp lệ nào.");
+      });
+    }).catch(function () { toast("Không nhập được file JSON này."); });
+    els.importInput.value = "";
+  });
+
+  // ---------- Install UX ----------
+  var isStandalone = window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+  var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!isStandalone && isIos) els.iosInstall.classList.remove("hidden");
+  window.addEventListener("beforeinstallprompt", function (ev) {
+    ev.preventDefault();
+    deferredInstall = ev;
+    if (!isStandalone) els.installBtn.classList.remove("hidden");
+  });
+  els.installBtn.addEventListener("click", function () {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(function () {
+      deferredInstall = null;
+      els.installBtn.classList.add("hidden");
+    });
+  });
+  window.addEventListener("appinstalled", function () {
+    els.installBtn.classList.add("hidden");
+    els.iosInstall.classList.add("hidden");
+    toast("Đã cài lên màn hình chính.");
+  });
+
+  // ---------- Boot ----------
+  if ("speechSynthesis" in window) {
+    loadVoices();
+    if (typeof speechSynthesis.addEventListener === "function") {
+      speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    } else {
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  } else {
+    els.noViVoice.classList.remove("hidden");
+    els.voiceHint.textContent = "Trình duyệt này không hỗ trợ đọc giọng nói (speechSynthesis). Hãy thử Chrome, Edge hoặc Safari mới.";
+  }
+  updateDraftCount();
+  store.load().then(function () {
+    renderLibrary();
+    if (store.books.length) openBook(store.books[0].id, false);
+  });
+
+  if ("serviceWorker" in navigator &&
+      (location.protocol === "https:" || location.hostname === "localhost" ||
+       location.hostname === "127.0.0.1")) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache optional */ });
+    });
+  }
+})();
+</script>
+</body>
+</html>
