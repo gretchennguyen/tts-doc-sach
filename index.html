@@ -107,6 +107,20 @@ button:disabled{opacity:.45;cursor:default}
 #filterPanel{border:1px solid var(--border);border-radius:12px;background:var(--surface2);padding:10px 12px;margin:10px 0}
 #filterPanel summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
 #filterResults{max-height:46vh;overflow:auto;margin-top:6px}
+#linkPanel,#translatePanel{border:1px solid var(--border);border-radius:12px;background:var(--surface2);padding:10px 12px;margin:12px 0}
+#linkPanel summary,#translatePanel summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.compare-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:700px){.compare-grid{grid-template-columns:1fr 1fr}}
+.compare-box{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface);overflow-wrap:anywhere}
+progress{width:100%;height:18px}
+#splitPanel{border:1px solid var(--border);border-radius:12px;background:var(--surface2);padding:10px 12px;margin:12px 0}
+#splitPanel summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+#splitPreview{max-height:42vh;overflow:auto;margin-top:8px}
+.split-part{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--border)}
+.split-part:last-child{border-bottom:none}
+.split-part-meta{flex:1;min-width:0;overflow-wrap:anywhere}
+.virtual-note{border:1px dashed var(--border);border-radius:12px;padding:10px 12px;margin:10px 0;color:var(--muted);background:var(--surface2)}
+#nextPartBar{border:1px solid var(--accent);border-radius:12px;padding:12px;margin:12px 0;background:var(--surface2)}
 .filter-snippet{display:block;color:var(--muted);font-size:.92rem;font-weight:400;overflow-wrap:anywhere}
 mark{background:var(--highlight);color:inherit;border-radius:3px;padding:0 1px}
 #textView{font-size:1.13rem;line-height:1.85}
@@ -192,14 +206,54 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
     <textarea id="bookText" placeholder="Dán văn bản vào đây… Ứng dụng sẽ đọc đúng nguyên văn, từng câu một."></textarea>
     <p class="note" id="draftCount">0 ký tự · 0 từ</p>
     <div class="row">
-      <label class="file-label" for="fileInput">Tải file .txt / .md / .pdf</label>
-      <input class="visually-hidden" type="file" id="fileInput" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf">
+      <label class="file-label" for="fileInput">Tải file .txt / .md / .pdf / .epub</label>
+      <input class="visually-hidden" type="file" id="fileInput" accept=".txt,.md,.pdf,.epub,text/plain,text/markdown,application/pdf,application/epub+zip">
       <button id="pasteBtn" type="button">Dán từ bộ nhớ tạm</button>
     </div>
     <div class="row" style="margin-top:10px">
       <button id="addBookBtn" class="primary" type="button">Lưu vào thư viện &amp; mở</button>
     </div>
-    <p class="note">PDF được trích xuất văn bản ngay trên thiết bị này, từng trang một, rồi lưu vào thư viện như sách thường (mục lục lấy từ outline của PDF nếu có, kèm mốc từng trang để nhảy). Lần đầu mở PDF cần có mạng để tải bộ đọc PDF; sau đó dùng được cả khi ngoại tuyến. Lưu ý: PDF nhiều cột hoặc nhiều chú thích cuối trang có thể bị đảo thứ tự đoạn khi trích xuất — chữ vẫn đủ, thứ tự có thể khác bản in.</p>
+    <details id="linkPanel">
+      <summary>🌐 Nạp từ link sách mở (open source)</summary>
+      <p class="note">Dán link file .txt/.md/.pdf/.epub hoặc trang sách public domain / giấy phép mở: Project Gutenberg, Wikisource (vi/fr/en), Standard Ebooks, Internet Archive, raw GitHub. Sách được tải ngay trên thiết bị này; sách lớn tự tách thành nhiều phần. Chỉ nạp sách public domain / giấy phép mở — ứng dụng không vượt paywall hay đăng nhập. Một số nguồn chặn trình duyệt tải trực tiếp (CORS); khi đó ứng dụng sẽ báo rõ để bạn tải file về rồi nạp bằng nút tải file.</p>
+      <label for="linkUrl">Link sách</label>
+      <input type="text" id="linkUrl" inputmode="url" placeholder="Ví dụ: https://www.gutenberg.org/ebooks/135" autocomplete="off">
+      <div class="row" style="margin-top:10px">
+        <button id="linkImportBtn" type="button" class="primary">Tải sách từ link</button>
+        <button id="linkExampleBtn" type="button">Thử Les Misérables (Gutenberg)</button>
+      </div>
+      <p class="note" id="linkStatus"></p>
+      <p class="note">Nguồn gợi ý: gutenberg.org · vi.wikisource.org · fr.wikisource.org · en.wikisource.org · standardebooks.org · archive.org. Lần đầu mở EPUB cần mạng để tải bộ giải nén; sau đó dùng được ngoại tuyến.</p>
+    </details>
+    <details id="splitPanel">
+      <summary>✂️ Tách file / sách lớn</summary>
+      <p class="note">Sách trên 600.000 ký tự sẽ tự tách thành nhiều phần khoảng 550.000 ký tự, ưu tiên cắt ở Tome/Phần/Quyển/Chương; nếu không có tiêu đề chương thì cắt ở ranh giới đoạn văn. Mỗi phần là một cuốn riêng trong thư viện, nghe hết phần này sẽ có nút nghe tiếp phần sau. Bạn cũng có thể xem trước và tự chọn cách tách tại đây.</p>
+      <div class="row">
+        <div style="flex:1;min-width:160px">
+          <label for="splitModeSelect">Cách tách</label>
+          <select id="splitModeSelect">
+            <option value="auto">Tự động — chương gần kích thước đích</option>
+            <option value="chapter">Theo chương — gom chương tới kích thước đích</option>
+            <option value="size">Theo kích thước — cắt ở đoạn văn gần đích</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:160px">
+          <label for="splitSizeSelect">Kích thước mỗi phần</label>
+          <select id="splitSizeSelect">
+            <option value="300000">Nhỏ — khoảng 300.000 ký tự</option>
+            <option value="550000" selected>Vừa — khoảng 550.000 ký tự</option>
+            <option value="800000">Lớn — khoảng 800.000 ký tự</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="splitPreviewBtn" type="button">Xem trước các phần</button>
+        <button id="splitImportBtn" type="button" class="primary">Tách &amp; nhập vào thư viện</button>
+      </div>
+      <p class="note" id="splitStatus"></p>
+      <div id="splitPreview"></div>
+    </details>
+    <p class="note">EPUB được giải nén ngay trên thiết bị, đọc theo thứ tự spine và lấy mục lục từ nav/NCX. PDF được trích xuất văn bản ngay trên thiết bị này, từng trang một, rồi lưu vào thư viện như sách thường (mục lục lấy từ outline của PDF nếu có, kèm mốc từng trang để nhảy). Lần đầu mở PDF cần có mạng để tải bộ đọc PDF; sau đó dùng được cả khi ngoại tuyến. Lưu ý: PDF nhiều cột hoặc nhiều chú thích cuối trang có thể bị đảo thứ tự đoạn khi trích xuất — chữ vẫn đủ, thứ tự có thể khác bản in.</p>
     <p class="note">Riêng tư: toàn bộ văn bản chỉ lưu trên thiết bị này (IndexedDB của trình duyệt),
     không gửi lên máy chủ nào, không qua AI/LLM. Xóa dữ liệu trình duyệt sẽ xóa thư viện — hãy xuất bản sao lưu JSON thỉnh thoảng.</p>
   </section>
@@ -219,6 +273,13 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
   <section class="card hidden" id="readerCard">
     <h2 id="readerTitle"></h2>
     <p id="stats"></p>
+    <div id="nextPartBar" class="hidden">
+      <strong id="nextPartText"></strong>
+      <div class="row" style="margin-top:8px">
+        <button id="prevPartBtn" type="button">Phần trước</button>
+        <button id="nextPartBtn" type="button" class="primary">Nghe tiếp phần sau</button>
+      </div>
+    </div>
     <p style="margin:0">
       <span id="genreChip" class="genre-chip">Loại văn bản: Trung tính · tự động</span>
       <button id="tocBtn" type="button" class="primary" style="min-height:44px;padding:8px 18px;border-radius:999px">📑 Mục lục</button>
@@ -265,6 +326,103 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
       </div>
       <p class="note" id="filterStatus"></p>
       <div id="filterResults"></div>
+    </details>
+    <p class="note" id="sourceInfo"></p>
+    <details id="translatePanel">
+      <summary>🌍 Dịch để nghe (bản dịch riêng, không đụng bản gốc)</summary>
+      <p class="warn"><strong>Nói thẳng:</strong> đây là dịch máy, có thể sai và <strong>không còn là nguyên văn</strong>. Bản gốc được giữ nguyên; bản dịch lưu thành cuốn riêng liên kết với bản gốc. Chỉ đoạn bạn chọn mới được gửi tới dịch vụ dịch bên dưới. Đoạn dịch lỗi sẽ giữ nguyên văn và được đánh dấu, để nghe không bị đứt.</p>
+      <div class="row">
+        <div style="flex:1;min-width:140px">
+          <label for="translateSourceSelect">Ngôn ngữ gốc</label>
+          <select id="translateSourceSelect">
+            <option value="auto">Tự nhận diện</option>
+            <option value="fr">Tiếng Pháp</option>
+            <option value="en">Tiếng Anh</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="zh">Tiếng Trung</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label for="translateTargetSelect">Dịch sang</label>
+          <select id="translateTargetSelect">
+            <option value="vi" selected>Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+            <option value="fr">Tiếng Pháp</option>
+            <option value="zh">Tiếng Trung</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:180px">
+          <label for="translateScopeSelect">Phạm vi dịch</label>
+          <select id="translateScopeSelect">
+            <option value="chapter">Chương/mục đang nghe</option>
+            <option value="book">Toàn bộ phần/cuốn đang mở</option>
+          </select>
+        </div>
+      </div>
+      <label for="translateEndpoint">Máy chủ LibreTranslate của bạn (không bắt buộc)</label>
+      <input type="text" id="translateEndpoint" inputmode="url" placeholder="Ví dụ: https://libretranslate.example.com — để trống thì dùng MyMemory miễn phí" autocomplete="off">
+      <label for="translateApiKey">Khóa API LibreTranslate (nếu máy chủ yêu cầu)</label>
+      <input type="text" id="translateApiKey" placeholder="Chỉ lưu trên thiết bị này" autocomplete="off">
+      <p class="note">Riêng tư: ứng dụng không có máy chủ riêng. Khi bấm dịch, văn bản của phạm vi đã chọn được gửi tới LibreTranslate bạn cấu hình, hoặc MyMemory nếu để trống / LibreTranslate lỗi. Đoạn đã dịch được lưu đệm trên thiết bị và không dịch lại.</p>
+      <div class="row">
+        <button id="translateBtn" type="button" class="primary">Dịch để nghe</button>
+        <button id="translateCancelBtn" type="button" class="hidden">Hủy dịch</button>
+        <button id="openOriginalBtn" type="button" class="hidden">Mở bản gốc</button>
+        <button id="openTranslationBtn" type="button" class="hidden">Mở bản dịch</button>
+      </div>
+      <progress id="translateProgress" class="hidden" max="100" value="0"></progress>
+      <p class="note" id="translateStatus"></p>
+      <h3>Quy ước xưng hô</h3>
+      <p class="note">Nạp quy ước riêng cho cuốn này, ví dụ Enjolras xưng “tôi”, gọi Combeferre là “cậu”. Quy ước được áp dụng khi dịch chương mới; áp lại vào bản dịch cũ luôn xem trước số chỗ thay và hỏi xác nhận. Vì dịch máy không nhận chỉ dẫn văn phong, ứng dụng thay có kiểm soát trong lời thoại/ngôi kể, không thay bừa toàn sách.</p>
+      <div id="pronounList"></div>
+      <div class="row">
+        <input type="text" id="pronounCharacter" placeholder="Nhân vật / người nói" aria-label="Nhân vật">
+        <input type="text" id="pronounSelf" placeholder="Tự xưng: tôi/ta/mình/em…" aria-label="Tự xưng">
+      </div>
+      <div class="row">
+        <input type="text" id="pronounAddressee" placeholder="Người được gọi" aria-label="Người được gọi">
+        <input type="text" id="pronounAddress" placeholder="Cách gọi: cậu/anh/chị/ngài/con…" aria-label="Cách gọi">
+      </div>
+      <div class="row">
+        <input type="text" id="pronounNarrator" placeholder="Ngôi kể: tôi/mình/ta (nếu có)" aria-label="Ngôi kể">
+        <input type="text" id="pronounNote" placeholder="Ghi chú (không bắt buộc)" aria-label="Ghi chú quy ước">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="pronounAddBtn" type="button">Thêm / cập nhật quy ước</button>
+        <button id="pronounApplyBtn" type="button">Áp lại vào bản dịch…</button>
+      </div>
+      <p class="note" id="pronounStatus"></p>
+      <h3>Sửa bản dịch</h3>
+      <p class="note">Chỉ sửa được trên cuốn bản dịch; bản gốc không bao giờ bị sửa. Đoạn sửa tay sẽ được đánh dấu.</p>
+      <div class="row">
+        <button id="editParagraphBtn" type="button">Sửa đoạn đang nghe</button>
+        <button id="replayParagraphBtn" type="button">Nghe lại đoạn này</button>
+      </div>
+      <div id="editParagraphBox" class="hidden">
+        <label for="editParagraphText">Nội dung đoạn dịch</label>
+        <textarea id="editParagraphText"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="saveParagraphBtn" type="button" class="primary">Lưu đoạn sửa</button>
+          <button id="cancelParagraphBtn" type="button">Hủy</button>
+        </div>
+      </div>
+      <label for="findText">Tìm trong bản dịch</label>
+      <input type="text" id="findText" placeholder="Tên / thuật ngữ cần sửa" autocomplete="off">
+      <label for="replaceText">Thay bằng</label>
+      <input type="text" id="replaceText" placeholder="Cách viết đúng" autocomplete="off">
+      <div class="row" style="margin-top:8px">
+        <button id="findReplacePreviewBtn" type="button">Xem trước tìm-thay</button>
+        <button id="findReplaceApplyBtn" type="button">Thay mọi chỗ…</button>
+      </div>
+      <p class="note" id="findReplaceStatus"></p>
+      <label class="checkline">
+        <input type="checkbox" id="compareToggle">
+        <span>Đối chiếu bản gốc / bản dịch theo đoạn đang nghe</span>
+      </label>
+      <div id="comparePanel" class="compare-grid hidden">
+        <div class="compare-box"><strong>Bản gốc</strong><p id="compareOriginal"></p></div>
+        <div class="compare-box"><strong>Bản dịch</strong><p id="compareTranslated"></p></div>
+      </div>
     </details>
     <div class="mode-toggle" role="group" aria-label="Chế độ xem">
       <button id="modeFull" type="button" aria-pressed="true">Xem toàn văn</button>
@@ -548,7 +706,7 @@ function isHeadingLine(line) {
   var t = String(line || "").trim();
   if (!t || t.length > 90 || countWordsIn(t) > 14) return false;
   if (/^#{1,6}\s+/.test(t)) return true;
-  if (/^(chương|phần|hồi|mục|bài|cảnh|đoạn|chapter|part|section|scene|act)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) return true;
+  if (/^(chương|phần|hồi|mục|bài|cảnh|đoạn|quyển|tập|chapter|part|section|scene|act|book|volume|tome|livre|chapitre|partie)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) return true;
   if (/^\d+(?:\.\d+){1,3}\.?\s+[A-ZÀ-Ỹ]/.test(t) && !/[.!?…]$/.test(t)) return true;
   if (/^\d{1,2}[.)]\s+[A-ZÀ-Ỹ]/.test(t) && !/[.!?…]$/.test(t) &&
       countWordsIn(t) <= 10) return true;
@@ -1601,7 +1759,17 @@ function analyzeGenreFeatures(text) {
 // Classify a text chunk. Returns {genre, detected, confidence, scores,
 // features}; genre is "neutral" when confidence is low.
 function classifyGenre(text) {
-  var f = analyzeGenreFeatures(text);
+  var rawText = String(text == null ? "" : text);
+  // A novel-length input does not need every character scanned to
+  // identify its genre; sample beginning/middle/end so opening a
+  // large part stays responsive. Short texts are analyzed in full.
+  if (rawText.length > 120000) {
+    var mid = Math.floor(rawText.length / 2);
+    rawText = rawText.slice(0, 40000) + "\n\n" +
+      rawText.slice(mid - 20000, mid + 20000) + "\n\n" +
+      rawText.slice(-40000);
+  }
+  var f = analyzeGenreFeatures(rawText);
   var scores = { fiction: 0, poetry: 0, news: 0, academic: 0, letter: 0, guide: 0 };
   var cap = function (n, max) { return Math.min(n, max); };
 
@@ -1715,10 +1883,10 @@ function headingInfo(text) {
   var t = String(text == null ? "" : text).trim();
   var md = t.match(/^(#{1,6})\s+(.+)$/);
   if (md) return { level: md[1].length, kind: "section", title: md[2].trim() };
-  if (/^(phần|hồi|part|act)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
+  if (/^(phần|hồi|quyển|tập|part|act|book|volume|tome|livre|partie)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) {
     return { level: 1, kind: "part", title: t };
   }
-  if (/^(chương|chapter)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
+  if (/^(chương|chapter|chapitre)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) {
     return { level: 2, kind: "chapter", title: t };
   }
   if (/^(cảnh|scene)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
@@ -1835,18 +2003,21 @@ function analyzeStructure(text, providedUnits) {
   });
 
   var subdivided = [];
+  var largeBook = units.length > 3000;
+  var autoSectionLimit = largeBook ? 24000 : 2200;
+  var autoSectionTarget = largeBook ? 12000 : 1100;
   sections.forEach(function (sec) {
     var chars = 0;
     for (var k = sec.startIdx; k <= sec.endIdx; k++) chars += units[k].text.length + 1;
     var splittable = sec.kind !== "verse" && sec.kind !== "list";
-    if (!splittable || chars <= 2200) { subdivided.push(sec); return; }
+    if (!splittable || chars <= autoSectionLimit) { subdivided.push(sec); return; }
     var chunkStart = sec.startIdx;
     var chunkChars = 0;
     var first = true;
     for (var j = sec.startIdx; j <= sec.endIdx; j++) {
       chunkChars += units[j].text.length + 1;
       var atParaEnd = j === sec.endIdx || units[j + 1].para !== units[j].para;
-      if (atParaEnd && chunkChars >= 1100 && j < sec.endIdx) {
+      if (atParaEnd && chunkChars >= autoSectionTarget && j < sec.endIdx) {
         subdivided.push({
           startIdx: chunkStart, endIdx: j,
           level: first ? sec.level : Math.min(sec.level + 1, 5),
@@ -3045,18 +3216,32 @@ function flattenPdfOutline(nodes, depth) {
 function applyPdfStructure(structure, units, pdf) {
   if (!pdf || !units || !units.length || !structure) return structure;
   var pageStart = {}; // page number -> first unit index
-  (pdf.pages || []).forEach(function (pg) {
-    for (var i = 0; i < units.length; i++) {
-      if (units[i].para >= pg.para) { pageStart[pg.page] = i; break; }
+  var unitCursor = 0;
+  (pdf.pages || []).slice().sort(function (a, b) { return a.para - b.para; })
+    .forEach(function (pg) {
+      while (unitCursor < units.length && units[unitCursor].para < pg.para) {
+        unitCursor++;
+      }
+      if (unitCursor < units.length) pageStart[pg.page] = unitCursor;
+    });
+  var paraStartIdx = function (para) {
+    var lo = 0, hi = units.length - 1, ans = units.length - 1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (units[mid].para >= para) { ans = mid; hi = mid - 1; }
+      else lo = mid + 1;
     }
-  });
-  var outline = (pdf.outline || []).filter(function (e) {
-    return e && pageStart[e.page] !== undefined;
-  }).map(function (e) {
-    return { startIdx: pageStart[e.page], level: e.level || 1,
+    return ans;
+  };
+  var outline = (pdf.outline || []).map(function (e) {
+    if (!e) return null;
+    var startIdx = typeof e.para === "number" ? paraStartIdx(e.para)
+      : pageStart[e.page];
+    if (startIdx === undefined) return null;
+    return { startIdx: startIdx, level: e.level || 1,
              kind: (e.level || 1) <= 1 ? "chapter" : "section",
              title: e.title, auto: false, page: e.page };
-  }).sort(function (a, b) { return a.startIdx - b.startIdx; });
+  }).filter(Boolean).sort(function (a, b) { return a.startIdx - b.startIdx; });
   // Drop outline entries landing on the same sentence as the
   // previous one (keep the first, usually the chapter itself).
   outline = outline.filter(function (e, i) {
@@ -3320,6 +3505,735 @@ function prevMatchStart(matches, idx) {
   return best;
 }
 
+
+// ===== Large-book splitting (pure) =====
+// A novel such as Les Misérables is several million characters.
+// One IndexedDB record / one DOM tree for the whole text is the
+// failure mode, so imports over the threshold become several
+// library books ("Tên sách — Phần 1/5"), cut preferentially at
+// Tome/Part/Book/Chapter/Chương/Phần boundaries and otherwise at
+// paragraph boundaries near the target size.
+var LARGE_BOOK_THRESHOLD = 600000;
+var LARGE_BOOK_TARGET = 550000;
+
+function splitHeadingInfo(line) {
+  var t = String(line == null ? "" : line).trim();
+  if (!t || t.length > 120) return null;
+  var md = t.match(/^(#{1,6})\s+(.+)$/);
+  if (md) return { level: md[1].length, kind: md[1].length <= 1 ? "part" : "chapter", title: md[2].trim() };
+  var num = "(\\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|sixième|septième|huitième|neuvième|dixième|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)";
+  if (new RegExp("^(phần|hồi|quyển|tập|part|act|book|volume|tome|livre|partie)\\s+" + num + "\\b", "i").test(t)) {
+    return { level: 1, kind: "part", title: t };
+  }
+  if (new RegExp("^(chương|chapter|chapitre|canto)\\s+" + num + "\\b", "i").test(t)) {
+    return { level: 2, kind: "chapter", title: t };
+  }
+  return null;
+}
+
+function splitBlocksWithMeta(text, maxBlockChars) {
+  var rawBlocks = String(text == null ? "" : text)
+    .replace(/\r\n?/g, "\n")
+    .split(/\n[ \t]*\n+/)
+    .map(function (b) { return b.trim(); })
+    .filter(function (b) { return b.length > 0; });
+  var blocks = [];
+  rawBlocks.forEach(function (block, paraIdx) {
+    var lines = block.split("\n").map(function (l) { return l.trim(); })
+      .filter(function (l) { return l.length > 0; });
+    var heading = lines.length ? splitHeadingInfo(lines[0]) : null;
+    // A heading may share a block with its first paragraph in some
+    // plain-text editions; it still marks a chapter boundary.
+    var meta = {
+      text: block, para: paraIdx, chars: block.length,
+      headingTitle: heading ? heading.title : "",
+      headingKind: heading ? heading.kind : "",
+      headingLevel: heading ? heading.level : 0,
+      chapterStart: !!heading
+    };
+    if (block.length <= maxBlockChars) { blocks.push(meta); return; }
+    // One enormous block (no blank lines): subdivide at line, then
+    // sentence boundaries so no part can balloon past the cap.
+    var pieces = [];
+    var cur = "";
+    var pushPiece = function (piece) {
+      if (!piece) return;
+      if (piece.length <= maxBlockChars) { pieces.push(piece); return; }
+      splitParagraphSentences(piece.replace(/\s+/g, " ")).forEach(function (sent) {
+        chunkLongSentence(sent).forEach(function (chunk) {
+          if (cur && cur.length + chunk.length + 1 > maxBlockChars) {
+            pieces.push(cur); cur = chunk;
+          } else cur = cur ? cur + " " + chunk : chunk;
+        });
+      });
+      if (cur) { pieces.push(cur); cur = ""; }
+    };
+    lines.forEach(function (line) {
+      if (cur && cur.length + line.length + 1 > maxBlockChars) {
+        pushPiece(cur); cur = line;
+      } else cur = cur ? cur + "\n" + line : line;
+    });
+    pushPiece(cur);
+    pieces.forEach(function (piece, pi) {
+      blocks.push({
+        text: piece, para: paraIdx, chars: piece.length,
+        headingTitle: pi === 0 ? meta.headingTitle : "",
+        headingKind: pi === 0 ? meta.headingKind : "",
+        headingLevel: pi === 0 ? meta.headingLevel : 0,
+        chapterStart: pi === 0 && meta.chapterStart
+      });
+    });
+  });
+  return blocks;
+}
+
+function splitLargeText(text, opts) {
+  opts = opts || {};
+  var source = String(text == null ? "" : text).trim();
+  var threshold = opts.threshold || LARGE_BOOK_THRESHOLD;
+  var target = opts.target || LARGE_BOOK_TARGET;
+  var mode = opts.mode || "auto"; // auto | chapter | size
+  var maxChars = Math.round(target * 1.3);
+  var minChars = Math.round(target * 0.62);
+  var blocks = splitBlocksWithMeta(source, maxChars);
+  var totalChars = blocks.reduce(function (a, b) { return a + b.chars + 2; }, 0);
+
+  var makePart = function (partBlocks) {
+    var chapters = partBlocks.filter(function (b) { return b.chapterStart; })
+      .map(function (b) { return b.headingTitle; });
+    var partText = partBlocks.map(function (b) { return b.text; }).join("\n\n");
+    return {
+      text: partText,
+      charCount: partText.length,
+      wordCount: countWordsIn(partText),
+      chapters: chapters,
+      chapterCount: chapters.length,
+      firstChapter: chapters.length ? chapters[0] : "",
+      lastChapter: chapters.length ? chapters[chapters.length - 1] : "",
+      paraStart: partBlocks.length ? partBlocks[0].para : 0,
+      paraEnd: partBlocks.length ? partBlocks[partBlocks.length - 1].para : 0
+    };
+  };
+
+  if (!blocks.length) return [];
+  if (mode === "auto" && totalChars <= threshold) return [makePart(blocks)];
+  if (mode !== "auto" && totalChars <= target) return [makePart(blocks)];
+
+  var parts = [];
+  var current = [];
+  var currentChars = 0;
+  var flush = function () {
+    if (!current.length) return;
+    parts.push(makePart(current));
+    current = [];
+    currentChars = 0;
+  };
+  // Size of the chapter segment starting at each chapter block, so
+  // cuts land on the chapter boundary nearest the target instead
+  // of the first boundary past the minimum.
+  var chapterSegmentChars = {};
+  var segmentStart = -1, segmentChars = 0;
+  blocks.forEach(function (block, i) {
+    if (block.chapterStart) {
+      if (segmentStart >= 0) chapterSegmentChars[segmentStart] = segmentChars;
+      segmentStart = i; segmentChars = 0;
+    }
+    if (segmentStart >= 0) segmentChars += block.chars + 2;
+  });
+  if (segmentStart >= 0) chapterSegmentChars[segmentStart] = segmentChars;
+  blocks.forEach(function (block, blockIndex) {
+    if (current.length && mode !== "size" && block.chapterStart &&
+        currentChars >= minChars &&
+        (currentChars >= target * 0.85 ||
+         currentChars + (chapterSegmentChars[blockIndex] || 0) > maxChars)) {
+      flush(); // preferred cut: chapter boundary nearest the target
+    } else if (current.length && mode === "size" &&
+        currentChars >= target * 0.92) {
+      flush(); // size mode: paragraph boundary nearest the target
+    } else if (current.length && currentChars + block.chars > maxChars &&
+               currentChars >= target * 0.85) {
+      flush(); // never let a part balloon past the cap
+    }
+    current.push(block);
+    currentChars += block.chars + 2;
+    if (currentChars >= maxChars) flush();
+  });
+  flush();
+
+  // Avoid a tiny orphan last part when it can safely join the
+  // previous one.
+  if (parts.length >= 2) {
+    var last = parts[parts.length - 1];
+    var prev = parts[parts.length - 2];
+    if (last.charCount < target * 0.22 &&
+        prev.charCount + last.charCount <= maxChars) {
+      var mergedBlocks = splitBlocksWithMeta(prev.text + "\n\n" + last.text, maxChars);
+      var merged = makePart(mergedBlocks);
+      merged.paraStart = prev.paraStart;
+      merged.paraEnd = last.paraEnd;
+      parts.splice(parts.length - 2, 2, merged);
+    }
+  }
+  parts.forEach(function (part, i) {
+    part.index = i + 1;
+    part.count = parts.length;
+  });
+  return parts;
+}
+
+function splitPartTitle(baseTitle, index, count) {
+  var base = String(baseTitle || "Không tên").trim() || "Không tên";
+  return count > 1 ? base + " — Phần " + index + "/" + count : base;
+}
+
+// Rebase PDF page/outline metadata onto one split part. Page
+// markers keep their original printed page numbers; outline
+// entries outside the part are dropped.
+function slicePdfMetadata(pdf, paraStart, paraEnd) {
+  if (!pdf || !Array.isArray(pdf.pages)) return undefined;
+  var pages = [];
+  var containing = null;
+  pdf.pages.forEach(function (pg) {
+    if (pg.para <= paraStart) containing = pg;
+  });
+  if (containing) pages.push({ page: containing.page, para: 0 });
+  pdf.pages.forEach(function (pg) {
+    if (pg.para > paraStart && pg.para <= paraEnd) {
+      pages.push({ page: pg.page, para: pg.para - paraStart });
+    }
+  });
+  var pagePara = {};
+  pdf.pages.forEach(function (pg) { pagePara[pg.page] = pg.para; });
+  var outline = (pdf.outline || []).map(function (entry) {
+    var para = typeof entry.para === "number" ? entry.para : pagePara[entry.page];
+    if (typeof para !== "number" || para < paraStart || para > paraEnd) return null;
+    var copy = {};
+    Object.keys(entry).forEach(function (k) { copy[k] = entry[k]; });
+    if (typeof entry.para === "number") copy.para = para - paraStart;
+    return copy;
+  }).filter(Boolean);
+  return { pages: pages, outline: outline, numPages: pdf.numPages,
+           epub: !!pdf.epub };
+}
+
+
+// ===== Open-source link import + EPUB + translation helpers (pure) =====
+function decodeHtmlEntities(s) {
+  var named = { amp:"&", lt:"<", gt:">", quot:'"', apos:"'", nbsp:" ",
+    ndash:"–", mdash:"—", hellip:"…", laquo:"«", raquo:"»",
+    lsquo:"‘", rsquo:"’", ldquo:"“", rdquo:"”", copy:"©", reg:"®",
+    deg:"°", middot:"·", bull:"•", eacute:"é", egrave:"è", agrave:"à",
+    ccedil:"ç", ocirc:"ô", icirc:"î", ugrave:"ù", ecirc:"ê", iuml:"ï",
+    ouml:"ö", uuml:"ü", auml:"ä", szlig:"ß", ntilde:"ñ" };
+  return String(s == null ? "" : s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g,
+    function (all, body) {
+      if (body.charAt(0) === "#") {
+        var code = body.charAt(1).toLowerCase() === "x"
+          ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+        return isFinite(code) ? String.fromCodePoint(code) : all;
+      }
+      return named[body.toLowerCase()] || all;
+    });
+}
+
+function htmlToBookText(html) {
+  var s = String(html == null ? "" : html);
+  var titleMatch = s.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  var title = titleMatch ? decodeHtmlEntities(
+    titleMatch[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+  s = s.replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|form|button|select|textarea|nav|header|footer|aside)[\s\S]*?<\/\1>/gi, "\n\n")
+    .replace(/<head[\s\S]*?<\/head>/gi, "\n\n");
+  var main = s.match(/<main[\s\S]*?<\/main>/i) ||
+             s.match(/<article[\s\S]*?<\/article>/i);
+  if (main && main[0].length > 1000) s = main[0];
+  s = s.replace(/<h([1-6])[^>]*>/gi, "\n\n")
+    .replace(/<\/h[1-6]>/gi, "\n\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|section|article|li|blockquote|pre|tr|figure|figcaption)>/gi, "\n\n")
+    .replace(/<li[^>]*>/gi, "\n\n")
+    .replace(/<[^>]+>/g, " ");
+  s = decodeHtmlEntities(s)
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  // Drop obvious site chrome lines that survive extraction.
+  s = s.split("\n\n").filter(function (block) {
+    var t = block.trim();
+    return t && !/^(menu|navigation|skip to content|sign in|log in|subscribe|cookie|privacy policy|terms of use)$/i.test(t);
+  }).join("\n\n");
+  return { text: s, title: title };
+}
+
+function stripGutenbergBoilerplate(text) {
+  var s = String(text == null ? "" : text);
+  var start = s.search(/\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i);
+  if (start >= 0) {
+    var nl = s.indexOf("\n", start);
+    s = nl >= 0 ? s.slice(nl + 1) : s.slice(start);
+  }
+  var end = s.search(/\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
+  if (end >= 0) s = s.slice(0, end);
+  return s.trim();
+}
+
+function detectLicenseLabel(text, fallback) {
+  var s = String(text == null ? "" : text).slice(0, 30000).toLowerCase();
+  if (/public domain|no copyright|free of copyright/.test(s)) {
+    return "Public domain (theo nguồn)";
+  }
+  if (/creative commons|cc by-sa|cc-by-sa/.test(s)) return "Creative Commons (theo nguồn)";
+  if (/cc0/.test(s)) return "CC0 / public domain (theo nguồn)";
+  return fallback || "Chưa rõ giấy phép — chỉ nạp sách public domain / giấy phép mở";
+}
+
+function titleFromUrlPath(pathname) {
+  var last = decodeURIComponent(String(pathname || "").split("/").filter(Boolean).pop() || "");
+  return last.replace(/\.(txt|md|pdf|epub|html?|xhtml)$/i, "")
+    .replace(/[-_]+/g, " ").trim();
+}
+
+// Classify a pasted link and decide what the browser should fetch.
+// Page links for known open libraries are rewritten to their
+// text/API endpoints; everything else must look like a direct file
+// (or an HTML book page we attempt to extract).
+function classifyImportUrl(rawUrl) {
+  var url;
+  try { url = new URL(String(rawUrl || "").trim()); }
+  catch (e) { return { ok: false, error: "Link không hợp lệ. Hãy dán link đầy đủ bắt đầu bằng https://." }; }
+  if (!/^https?:$/.test(url.protocol)) {
+    return { ok: false, error: "Chỉ nạp được link http/https công khai, không qua đăng nhập hay paywall." };
+  }
+  var host = url.hostname.toLowerCase();
+  var path = url.pathname;
+  var lowerPath = path.toLowerCase();
+  var extMatch = lowerPath.match(/\.(txt|md|pdf|epub|html?|xhtml)$/);
+  var format = extMatch ? extMatch[1].replace("htm", "html") : "";
+
+  var gutenberg = host.indexOf("gutenberg.org") !== -1;
+  if (gutenberg) {
+    var idMatch = path.match(/\/ebooks\/(\d+)/) ||
+                  path.match(/\/files\/(\d+)\//) ||
+                  path.match(/\/cache\/epub\/(\d+)\//);
+    if (idMatch && !format) {
+      return { ok: true, kind: "gutenberg", format: "txt",
+        fetchUrl: "https://www.gutenberg.org/ebooks/" + idMatch[1] + ".txt.utf-8",
+        sourceLabel: "Project Gutenberg", licenseHint: "Public domain tại Hoa Kỳ (theo Gutenberg)",
+        identifier: idMatch[1] };
+    }
+    return { ok: true, kind: "gutenberg", format: format || "txt",
+      fetchUrl: url.href, sourceLabel: "Project Gutenberg",
+      licenseHint: "Public domain tại Hoa Kỳ (theo Gutenberg)",
+      identifier: idMatch ? idMatch[1] : "" };
+  }
+
+  if (/(^|\.)wikisource\.org$/.test(host)) {
+    var wikiMatch = path.match(/^\/wiki\/(.+)$/);
+    var title = wikiMatch ? decodeURIComponent(wikiMatch[1]).replace(/_/g, " ") : "";
+    if (url.searchParams.get("title")) title = url.searchParams.get("title");
+    if (!title) return { ok: false, error: "Link Wikisource cần trỏ tới một trang sách cụ thể." };
+    return { ok: true, kind: "wikisource", format: "html",
+      fetchUrl: url.origin + "/w/api.php?action=parse&prop=text&format=json&origin=*&page=" +
+        encodeURIComponent(title),
+      apiOrigin: url.origin, pageTitle: title,
+      sourceLabel: "Wikisource (" + host + ")",
+      licenseHint: "Public domain / CC BY-SA (theo Wikisource)" };
+  }
+
+  if (host === "standardebooks.org" || host === "www.standardebooks.org") {
+    if (/^\/ebooks\/.+/.test(path) && !format) {
+      var cleanPath = path.replace(/\/$/, "");
+      return { ok: true, kind: "standard-ebooks", format: "html",
+        fetchUrl: "https://standardebooks.org" + cleanPath + "/text/single-page",
+        sourceLabel: "Standard Ebooks",
+        licenseHint: "Public domain tại Hoa Kỳ; đóng góp biên tập CC0 (theo Standard Ebooks)",
+        titleHint: titleFromUrlPath(cleanPath) };
+    }
+    return { ok: true, kind: "standard-ebooks", format: format || "epub",
+      fetchUrl: url.href, sourceLabel: "Standard Ebooks",
+      licenseHint: "Public domain tại Hoa Kỳ; đóng góp biên tập CC0 (theo Standard Ebooks)" };
+  }
+
+  if (host === "archive.org" || host === "www.archive.org") {
+    var details = path.match(/^\/(?:details|metadata)\/([^/]+)/);
+    if (details) {
+      return { ok: true, kind: "internet-archive", format: "metadata",
+        fetchUrl: "https://archive.org/metadata/" + encodeURIComponent(decodeURIComponent(details[1])),
+        identifier: decodeURIComponent(details[1]),
+        sourceLabel: "Internet Archive",
+        licenseHint: "Giấy phép theo từng mục trên Internet Archive" };
+    }
+    return { ok: true, kind: "internet-archive", format: format || "txt",
+      fetchUrl: url.href, sourceLabel: "Internet Archive",
+      licenseHint: "Giấy phép theo từng mục trên Internet Archive" };
+  }
+
+  if (host === "github.com") {
+    var blob = path.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+    if (blob) {
+      return { ok: true, kind: "github-raw", format: format || "txt",
+        fetchUrl: "https://raw.githubusercontent.com/" + blob[1] + "/" +
+          blob[2] + "/" + blob[3],
+        sourceLabel: "GitHub (raw)", licenseHint: "Giấy phép theo repo nguồn",
+        titleHint: titleFromUrlPath(path) };
+    }
+  }
+  if (host === "raw.githubusercontent.com") {
+    return { ok: true, kind: "github-raw", format: format || "txt",
+      fetchUrl: url.href, sourceLabel: "GitHub (raw)",
+      licenseHint: "Giấy phép theo repo nguồn", titleHint: titleFromUrlPath(path) };
+  }
+
+  if (format) {
+    return { ok: true, kind: "direct", format: format, fetchUrl: url.href,
+      sourceLabel: host, licenseHint: "Chưa rõ giấy phép — chỉ nạp sách public domain / giấy phép mở",
+      titleHint: titleFromUrlPath(path) };
+  }
+  return { ok: true, kind: "web-page", format: "html", fetchUrl: url.href,
+    sourceLabel: host,
+    licenseHint: "Chưa rõ giấy phép — chỉ nạp sách public domain / giấy phép mở",
+    titleHint: titleFromUrlPath(path) };
+}
+
+function corsBlockedMessage(sourceLabel) {
+  return "Nguồn " + (sourceLabel || "này") + " chặn trình duyệt tải trực tiếp (CORS), " +
+    "nên ứng dụng không lấy được file từ link này. Hãy tải file .txt/.md/.pdf/.epub " +
+    "về máy rồi nạp bằng nút tải file, hoặc dùng bản gương thân thiện với CORS " +
+    "(Wikisource API, raw GitHub, Internet Archive).";
+}
+
+// ----- EPUB (pure XML/XHTML helpers; JSZip only unzips) -----
+function xmlAttr(tag, name) {
+  var m = String(tag).match(new RegExp("\\b" + name + "\\s*=\\s*\"([^\"]*)\"|\\b" + name + "\\s*=\\s*'([^']*)'", "i"));
+  return m ? decodeHtmlEntities(m[1] || m[2] || "") : "";
+}
+function xmlTagText(xml, localName) {
+  var re = new RegExp("<(?:[A-Za-z0-9_-]+:)?" + localName + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9_-]+:)?" + localName + ">", "i");
+  var m = String(xml || "").match(re);
+  return m ? decodeHtmlEntities(m[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+}
+function resolveEpubPath(basePath, href) {
+  var clean = decodeURIComponent(String(href || "").split("#")[0].split("?")[0]);
+  if (!clean) return "";
+  if (clean.charAt(0) === "/") return clean.replace(/^\/+/, "");
+  var parts = String(basePath || "").split("/").slice(0, -1);
+  clean.split("/").forEach(function (part) {
+    if (!part || part === ".") return;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  });
+  return parts.join("/");
+}
+function parseEpubContainer(xml) {
+  var m = String(xml || "").match(/<rootfile\b[^>]*>/i);
+  return m ? xmlAttr(m[0], "full-path") : "";
+}
+function parseEpubOpf(xml, opfPath) {
+  var s = String(xml || "");
+  var manifest = {};
+  var itemRe = /<item\b[^>]*>/gi, m;
+  while ((m = itemRe.exec(s)) !== null) {
+    var id = xmlAttr(m[0], "id");
+    if (!id) continue;
+    manifest[id] = {
+      id: id,
+      href: resolveEpubPath(opfPath, xmlAttr(m[0], "href")),
+      mediaType: xmlAttr(m[0], "media-type"),
+      properties: xmlAttr(m[0], "properties")
+    };
+  }
+  var spine = [];
+  var spineMatch = s.match(/<spine\b[^>]*>([\s\S]*?)<\/spine>/i);
+  var spineXml = spineMatch ? spineMatch[1] : s;
+  var refRe = /<itemref\b[^>]*>/gi;
+  while ((m = refRe.exec(spineXml)) !== null) {
+    var idref = xmlAttr(m[0], "idref");
+    if (manifest[idref] && xmlAttr(m[0], "linear") !== "no") {
+      spine.push(manifest[idref]);
+    }
+  }
+  var nav = null, ncx = null;
+  Object.keys(manifest).forEach(function (id) {
+    var item = manifest[id];
+    if (/\bnav\b/.test(item.properties || "")) nav = item;
+    if (/ncx/i.test(item.mediaType || "") || /\.ncx$/i.test(item.href)) ncx = item;
+  });
+  var spineTag = s.match(/<spine\b[^>]*>/i);
+  if (!ncx && spineTag) {
+    var tocId = xmlAttr(spineTag[0], "toc");
+    if (tocId && manifest[tocId]) ncx = manifest[tocId];
+  }
+  return {
+    title: xmlTagText(s, "title"),
+    creator: xmlTagText(s, "creator"),
+    language: xmlTagText(s, "language"),
+    rights: xmlTagText(s, "rights"),
+    manifest: manifest, spine: spine, nav: nav, ncx: ncx
+  };
+}
+function parseEpubNav(xhtml, navPath) {
+  var s = String(xhtml || "");
+  var toc = s.match(/<nav\b[^>]*(?:epub:type|type)\s*=\s*["'][^"']*toc[^"']*["'][^>]*>([\s\S]*?)<\/nav>/i);
+  if (toc) s = toc[1];
+  var out = [];
+  var re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi, m;
+  while ((m = re.exec(s)) !== null) {
+    var href = xmlAttr("<a" + m[1] + ">", "href");
+    var title = decodeHtmlEntities(m[2].replace(/<[^>]+>/g, " "))
+      .replace(/\s+/g, " ").trim();
+    if (!href || !title) continue;
+    var before = s.slice(0, m.index);
+    var opens = (before.match(/<ol\b/gi) || []).length;
+    var closes = (before.match(/<\/ol>/gi) || []).length;
+    out.push({ title: title, href: resolveEpubPath(navPath, href),
+               level: Math.max(1, Math.min(5, opens - closes || 1)) });
+  }
+  return out;
+}
+function parseEpubNcx(xml, ncxPath) {
+  var out = [];
+  var re = /<navPoint\b[^>]*>([\s\S]*?)<\/navPoint>/gi, m;
+  while ((m = re.exec(String(xml || ""))) !== null) {
+    var inner = m[1];
+    var label = inner.match(/<navLabel>[\s\S]*?<text>([\s\S]*?)<\/text>/i);
+    var content = inner.match(/<content\b[^>]*>/i);
+    if (!label || !content) continue;
+    var title = decodeHtmlEntities(label[1].replace(/<[^>]+>/g, " "))
+      .replace(/\s+/g, " ").trim();
+    var src = xmlAttr(content[0], "src");
+    if (title && src) {
+      out.push({ title: title, href: resolveEpubPath(ncxPath, src), level: 1 });
+    }
+  }
+  return out;
+}
+function assembleEpubChapters(chapters, tocEntries) {
+  var texts = [];
+  var paraCursor = 0;
+  var chapterPara = {};
+  (chapters || []).forEach(function (chapter) {
+    var text = String(chapter.text || "").trim();
+    if (!text) return;
+    chapterPara[chapter.href] = paraCursor;
+    texts.push(text);
+    paraCursor += getRawBlocks(text).length;
+  });
+  var outline = (tocEntries || []).map(function (entry) {
+    if (chapterPara[entry.href] === undefined) return null;
+    return { title: entry.title, level: entry.level || 1,
+             para: chapterPara[entry.href] };
+  }).filter(Boolean);
+  return { text: texts.join("\n\n"), outline: outline,
+           chapterCount: texts.length };
+}
+
+// ----- Translation helpers (pure) -----
+function translationCacheKey(text, sourceLang, targetLang) {
+  var s = String(text || "");
+  var h1 = 5381, h2 = 52711;
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    h1 = ((h1 << 5) + h1 + c) >>> 0;
+    h2 = ((h2 << 5) + h2) ^ c;
+    h2 = h2 >>> 0;
+  }
+  return sourceLang + ">" + targetLang + ":" + s.length + ":" +
+    h1.toString(36) + "-" + h2.toString(36);
+}
+function chunkForTranslation(text, maxChars) {
+  var limit = maxChars || 450;
+  var s = String(text || "").trim();
+  if (s.length <= limit) return s ? [s] : [];
+  var sentences = splitParagraphSentences(s);
+  var chunks = [], cur = "";
+  sentences.forEach(function (sent) {
+    if (sent.length > limit) {
+      if (cur) { chunks.push(cur); cur = ""; }
+      chunkLongSentence(sent).forEach(function (piece) {
+        // chunkLongSentence caps at 200 chars, safely under limits.
+        if (cur && cur.length + piece.length + 1 > limit) {
+          chunks.push(cur); cur = piece;
+        } else cur = cur ? cur + " " + piece : piece;
+      });
+      return;
+    }
+    if (cur && cur.length + sent.length + 1 > limit) {
+      chunks.push(cur); cur = sent;
+    } else cur = cur ? cur + " " + sent : sent;
+  });
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+function properNameCandidates(text, personalDict) {
+  var names = {};
+  Object.keys(personalDict || {}).forEach(function (term) {
+    if (term.trim().length >= 2) names[term.trim()] = true;
+  });
+  var re = /\b[A-ZÀ-Ỹ][a-zà-ỹ]+(?:\s+(?:de|du|des|la|le|van|von)\s+[A-ZÀ-Ỹ][a-zà-ỹ]+|\s+[A-ZÀ-Ỹ][a-zà-ỹ]+){0,3}\b/g;
+  var m;
+  var stop = { Chapter:1, Chapitre:1, Part:1, Partie:1, Book:1, Livre:1,
+               Tome:1, Volume:1, The:1, Les:1, Le:1, La:1, Chương:1, Phần:1 };
+  while ((m = re.exec(String(text || ""))) !== null) {
+    var name = m[0].trim();
+    if (!stop[name] && name.length >= 3) names[name] = true;
+  }
+  return Object.keys(names).sort(function (a, b) { return b.length - a.length; });
+}
+function protectProperNames(text, names) {
+  var protectedText = String(text || "");
+  var map = [];
+  (names || []).forEach(function (name) {
+    var escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    var re = new RegExp(escaped, "gi");
+    if (!re.test(protectedText)) return;
+    var token = "ZXQNAME" + map.length + "QXZ";
+    map.push({ token: token, name: name });
+    protectedText = protectedText.replace(re, token);
+  });
+  return { text: protectedText, map: map };
+}
+function restoreProperNames(text, map) {
+  var out = String(text || "");
+  (map || []).forEach(function (entry) {
+    out = out.split(entry.token).join(entry.name);
+    // Some providers lowercase or space out the token.
+    var loose = new RegExp(entry.token.split("").join("\\s*"), "gi");
+    out = out.replace(loose, entry.name);
+  });
+  return out;
+}
+function translatedBookTitle(baseTitle, targetLang) {
+  var labels = { vi: "tiếng Việt", en: "tiếng Anh", fr: "tiếng Pháp", zh: "tiếng Trung" };
+  return String(baseTitle || "Không tên") + " — bản dịch " +
+    (labels[targetLang] || targetLang);
+}
+
+
+// ----- Pronoun/address conventions + translation editing (pure) -----
+function escapeRegExp(s) {
+  return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function matchCaseReplacement(original, replacement) {
+  if (!original) return replacement;
+  if (original === original.toUpperCase()) return replacement.toUpperCase();
+  if (original.charAt(0) === original.charAt(0).toUpperCase()) {
+    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+  }
+  return replacement;
+}
+// Controlled post-editing for machine translation. MT providers do
+// not accept style instructions, so conventions are applied as
+// scoped replacements inside dialogue (and narrator pronouns
+// outside dialogue), never as a blind whole-book pronoun swap.
+function applyPronounConventions(text, conventions) {
+  var out = String(text == null ? "" : text);
+  var changes = 0;
+  var selfVariants = ["tôi", "mình", "ta", "em", "cháu", "anh", "chị", "con"];
+  var addressVariants = ["cậu", "anh", "chị", "ngài", "con", "bạn", "em", "mày", "ông", "bà"];
+  var replaceAddressInSegment = function (segment, variants, target) {
+    if (!target) return segment;
+    variants.forEach(function (variant) {
+      if (variant.toLowerCase() === target.toLowerCase()) return;
+      // Vocative contexts only: ", anh", "anh ạ/ơi/nhé", dialogue start.
+      var re = new RegExp("(^|[,;:]\\s*|[“\"«]\\s*)(" +
+        escapeRegExp(variant) +
+        ")(?=$|[^A-Za-zÀ-ỹ]|\\s+(?:ạ|ơi|nhé|nha|à)(?=$|[^A-Za-zÀ-ỹ]))", "gi");
+      segment = segment.replace(re, function (all, pre, word) {
+        changes++;
+        return pre + matchCaseReplacement(word, target);
+      });
+      var particleRe = new RegExp("(^|[^A-Za-zÀ-ỹ])(" +
+        escapeRegExp(variant) + ")(\\s+(?:ạ|ơi|nhé|nha)(?=$|[^A-Za-zÀ-ỹ]))", "gi");
+      segment = segment.replace(particleRe, function (all, pre, word, particle) {
+        changes++;
+        return pre + matchCaseReplacement(word, target) + particle;
+      });
+    });
+    return segment;
+  };
+  var replaceInSegment = function (segment, variants, target) {
+    if (!target) return segment;
+    variants.forEach(function (variant) {
+      if (variant.toLowerCase() === target.toLowerCase()) return;
+      var re = new RegExp("(^|[^A-Za-zÀ-ỹ])(" + escapeRegExp(variant) +
+        ")(?=$|[^A-Za-zÀ-ỹ])", "gi");
+      segment = segment.replace(re, function (all, pre, word) {
+        changes++;
+        return pre + matchCaseReplacement(word, target);
+      });
+    });
+    return segment;
+  };
+  (conventions || []).forEach(function (conv) {
+    if (!conv) return;
+    var character = String(conv.character || "").trim();
+    var addressee = String(conv.addressee || "").trim();
+    var mentionsCharacter = !character ||
+      out.toLowerCase().indexOf(character.toLowerCase()) !== -1;
+    var mentionsAddressee = !addressee ||
+      out.toLowerCase().indexOf(addressee.toLowerCase()) !== -1;
+    // Dialogue segments: quoted text, or a dash-led paragraph.
+    var dialogueRe = /([“"«])([\s\S]*?)([”"»])/g;
+    var sawDialogue = false;
+    out = out.replace(dialogueRe, function (all, open, inner, close) {
+      sawDialogue = true;
+      var next = inner;
+      if (mentionsAddressee && conv.address) {
+        next = replaceAddressInSegment(next, addressVariants, String(conv.address).trim());
+      }
+      if (mentionsCharacter && conv.self) {
+        next = replaceInSegment(next, selfVariants, String(conv.self).trim());
+      }
+      return open + next + close;
+    });
+    if (!sawDialogue && /^\s*[-–—]\s+/.test(out)) {
+      if (mentionsAddressee && conv.address) {
+        out = replaceAddressInSegment(out, addressVariants, String(conv.address).trim());
+      }
+      if (mentionsCharacter && conv.self) {
+        out = replaceInSegment(out, selfVariants, String(conv.self).trim());
+      }
+    }
+    // Narrator person: only outside quoted dialogue.
+    if (conv.narrator) {
+      var parts = out.split(/([“"«][\s\S]*?[”"»])/g);
+      out = parts.map(function (part, i) {
+        return i % 2 === 1 ? part
+          : replaceInSegment(part, ["tôi", "mình", "ta"],
+              String(conv.narrator).trim());
+      }).join("");
+    }
+  });
+  return { text: out, changes: changes };
+}
+function countFindReplace(text, find) {
+  if (!find) return { occurrences: 0, paragraphs: 0 };
+  var blocks = getRawBlocks(text);
+  var occurrences = 0, paragraphs = 0;
+  blocks.forEach(function (block) {
+    var count = block.split(find).length - 1;
+    if (count) { occurrences += count; paragraphs++; }
+  });
+  return { occurrences: occurrences, paragraphs: paragraphs };
+}
+function replaceInParagraphs(text, find, replacement) {
+  var blocks = getRawBlocks(text);
+  var changedParas = [];
+  var out = blocks.map(function (block, i) {
+    if (!find || block.indexOf(find) === -1) return block;
+    changedParas.push(i);
+    return block.split(find).join(replacement);
+  });
+  return { text: out.join("\n\n"), changedParas: changedParas };
+}
+function replaceParagraphText(text, paraIdx, newText) {
+  var blocks = getRawBlocks(text);
+  if (paraIdx < 0 || paraIdx >= blocks.length) return text;
+  blocks[paraIdx] = String(newText || "").trim();
+  return blocks.join("\n\n");
+}
+
 // ===== SPLITTER END =====
 
 // ===== Storage: IndexedDB with localStorage fallback =====
@@ -3332,10 +4246,13 @@ function openDb() {
   idbPromise = new Promise(function (resolve) {
     if (!window.indexedDB) { resolve(null); return; }
     var req;
-    try { req = indexedDB.open(DB_NAME, 1); } catch (e) { resolve(null); return; }
+    try { req = indexedDB.open(DB_NAME, 2); } catch (e) { resolve(null); return; }
     req.onupgradeneeded = function () {
       var db = req.result;
       if (!db.objectStoreNames.contains("books")) db.createObjectStore("books", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("translations")) {
+        db.createObjectStore("translations", { keyPath: "id" });
+      }
     };
     req.onsuccess = function () { resolve(req.result); };
     req.onerror = function () { resolve(null); };
@@ -3375,6 +4292,27 @@ function idbDelete(db, id) {
   });
 }
 
+function idbGetTranslation(db, id) {
+  return new Promise(function (resolve) {
+    try {
+      var req = db.transaction("translations", "readonly")
+        .objectStore("translations").get(id);
+      req.onsuccess = function () { resolve(req.result || null); };
+      req.onerror = function () { resolve(null); };
+    } catch (e) { resolve(null); }
+  });
+}
+function idbPutTranslation(db, record) {
+  return new Promise(function (resolve) {
+    try {
+      var tx = db.transaction("translations", "readwrite");
+      tx.objectStore("translations").put(record);
+      tx.oncomplete = function () { resolve(true); };
+      tx.onerror = function () { resolve(false); };
+    } catch (e) { resolve(false); }
+  });
+}
+
 function lsLoad() {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); }
   catch (e) { return []; }
@@ -3406,6 +4344,23 @@ var store = {
     if (store.useIdb && store.db) return idbPut(store.db, book);
     return Promise.resolve(lsSave(store.books));
   },
+  getTranslation: function (id) {
+    if (store.useIdb && store.db) return idbGetTranslation(store.db, id);
+    try {
+      var all = JSON.parse(localStorage.getItem(LS_KEY + "-translations") || "{}");
+      return Promise.resolve(all[id] || null);
+    } catch (e) { return Promise.resolve(null); }
+  },
+  putTranslation: function (record) {
+    if (store.useIdb && store.db) return idbPutTranslation(store.db, record);
+    try {
+      var key = LS_KEY + "-translations";
+      var all = JSON.parse(localStorage.getItem(key) || "{}");
+      all[record.id] = record;
+      localStorage.setItem(key, JSON.stringify(all));
+      return Promise.resolve(true);
+    } catch (e) { return Promise.resolve(false); }
+  },
   deleteBook: function (id) {
     store.books = store.books.filter(function (b) { return b.id !== id; });
     if (store.useIdb && store.db) return idbDelete(store.db, id);
@@ -3423,8 +4378,8 @@ function newId() {
   var $ = function (id) { return document.getElementById(id); };
   var els = {};
   ["installBtn","iosInstall","bookTitle","bookText","draftCount","fileInput","pasteBtn",
-   "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
-   "readerTitle","stats","genreChip","tocBtn","structurePanel","structureSummary","structureList","filterPanel","keywordInput","filterScopeSelect","filterModeSelect","filterExactToggle","filterRunBtn","filterPlayBtn","filterExitBtn","filterPrevBtn","filterNextBtn","filterStatus","filterResults","modeFull","modeBig","textView","bigView","bigSentence",
+   "addBookBtn","linkPanel","linkUrl","linkImportBtn","linkExampleBtn","linkStatus","splitPanel","splitModeSelect","splitSizeSelect","splitPreviewBtn","splitImportBtn","splitStatus","splitPreview","bookList","emptyLibrary","exportBtn","importInput","readerCard",
+   "readerTitle","stats","nextPartBar","nextPartText","prevPartBtn","nextPartBtn","genreChip","tocBtn","structurePanel","structureSummary","structureList","filterPanel","keywordInput","filterScopeSelect","filterModeSelect","filterExactToggle","filterRunBtn","filterPlayBtn","filterExitBtn","filterPrevBtn","filterNextBtn","filterStatus","filterResults","sourceInfo","translatePanel","translateSourceSelect","translateTargetSelect","translateScopeSelect","translateEndpoint","translateApiKey","translateBtn","translateCancelBtn","openOriginalBtn","openTranslationBtn","translateProgress","translateStatus","pronounList","pronounCharacter","pronounSelf","pronounAddressee","pronounAddress","pronounNarrator","pronounNote","pronounAddBtn","pronounApplyBtn","pronounStatus","editParagraphBtn","replayParagraphBtn","editParagraphBox","editParagraphText","saveParagraphBtn","cancelParagraphBtn","findText","replaceText","findReplacePreviewBtn","findReplaceApplyBtn","findReplaceStatus","compareToggle","comparePanel","compareOriginal","compareTranslated","modeFull","modeBig","textView","bigView","bigSentence",
    "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
    "mixedModeSelect","nativeUnitsToggle","foreignVoiceSelect","enVoiceSelect","enVoiceHint","prosodySelect","genreSelect","genreHint","readHeadingsToggle","normalizeToggle","phoneticTerm",
    "phoneticReading","phoneticAddBtn","phoneticList",
@@ -3452,6 +4407,12 @@ function newId() {
   var sleepEndsAt = 0;
   var saveTimer = null;
   var deferredInstall = null;
+  var renderStart = 0;       // virtualized full-text window
+  var renderEnd = -1;
+  var pendingImport = null;  // large file/PDF held outside the textarea
+  var splitPreviewState = null;
+  var lastSettingsSig = "";
+  var translationJob = null; // {cancelled:boolean} while translating
 
   // Personal phonetic dictionary: lowercase term -> reading.
   // Stored on-device in localStorage; wins over the built-in dictionary.
@@ -3524,9 +4485,9 @@ function newId() {
     els.bookList.innerHTML = "";
     els.emptyLibrary.classList.toggle("hidden", store.books.length > 0);
     store.books.forEach(function (book) {
-      if (!book.sentenceCount) book.sentenceCount = splitText(book.text).length;
-      var total = book.sentenceCount;
-      var pos = Math.min(book.position || 0, Math.max(total - 1, 0));
+      var total = book.sentenceCount || 0;
+      var pos = total ? Math.min(book.position || 0, Math.max(total - 1, 0))
+                      : (book.position || 0);
       var pct = total ? Math.round(((pos + 1) / total) * 100) : 0;
       var row = document.createElement("div");
       row.className = "book-item";
@@ -3537,8 +4498,14 @@ function newId() {
       t.textContent = book.title || "Không tên";
       var sub = document.createElement("div");
       sub.className = "book-sub";
-      sub.textContent = countWords(book.text).toLocaleString("vi-VN") + " từ · đã nghe tới câu " +
-        (total ? pos + 1 : 0) + "/" + total + " (" + pct + "%)";
+      var words = book.wordCount || countWords(book.text);
+      if (!book.wordCount) book.wordCount = words;
+      sub.textContent = words.toLocaleString("vi-VN") + " từ · " +
+        (total ? "đã nghe tới câu " + (pos + 1) + "/" + total + " (" + pct + "%)"
+               : pos ? "đã nghe tới câu " + (pos + 1) : "chưa nghe") +
+        (book.splitCount > 1 ? " · Phần " + book.splitIndex + "/" + book.splitCount : "") +
+        (book.translationMeta ? " · bản dịch máy" : "") +
+        (book.sourceLabel ? " · " + book.sourceLabel : "");
       meta.appendChild(t); meta.appendChild(sub);
       var openBtn = document.createElement("button");
       openBtn.type = "button";
@@ -3555,7 +4522,16 @@ function newId() {
         if (current && current.id === book.id) closeReader();
         store.deleteBook(book.id).then(renderLibrary);
       });
-      row.appendChild(meta); row.appendChild(openBtn); row.appendChild(delBtn);
+      var translateBtn = document.createElement("button");
+      translateBtn.type = "button";
+      translateBtn.textContent = book.translationMeta ? "Bản dịch" : "Dịch";
+      translateBtn.addEventListener("click", function () {
+        openBook(book.id, true);
+        els.translatePanel.open = true;
+        els.translatePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      row.appendChild(meta); row.appendChild(openBtn);
+      row.appendChild(translateBtn); row.appendChild(delBtn);
       els.bookList.appendChild(row);
     });
   }
@@ -3578,6 +4554,10 @@ function newId() {
     genreInfo = detectStructuralGenres(book.text, structure);
     lastStructureSection = -1;
     book.sentenceCount = sentences.length;
+    book.charCount = book.text.length;
+    if (!book.wordCount) book.wordCount = countWords(book.text);
+    renderStart = 0; renderEnd = -1;
+    lastSettingsSig = settingsSignature(book);
     remainingWordsFrom = new Array(sentences.length + 1).fill(0);
     for (var ri = sentences.length - 1; ri >= 0; ri--) {
       remainingWordsFrom[ri] = remainingWordsFrom[ri + 1] + countWords(sentences[ri].text);
@@ -3605,7 +4585,11 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     populateVoices();
     renderText();
     renderStructure();
+    updateNextPartBar();
     renderBookmarks();
+    updateSourceInfo();
+    renderPronounList();
+    updateTranslationUi();
     updateStats();
     updateProgress();
     els.readerCard.classList.remove("hidden");
@@ -3615,28 +4599,84 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     highlight(false);
   }
 
-  function renderText() {
+  // Virtualized full-text view: a part can hold ~9,000 sentences,
+  // so only a window around the current position enters the DOM.
+  // The window recenters as playback approaches either edge.
+  var RENDER_WINDOW = 800;
+  function renderText(centerIdx) {
+    var center = typeof centerIdx === "number" ? centerIdx : idx;
+    if (sentences.length <= RENDER_WINDOW) {
+      renderStart = 0;
+      renderEnd = sentences.length - 1;
+    } else {
+      renderStart = Math.max(0, Math.min(center - 300,
+        sentences.length - RENDER_WINDOW));
+      renderEnd = renderStart + RENDER_WINDOW - 1;
+    }
     els.textView.innerHTML = "";
+    if (renderStart > 0) {
+      var before = document.createElement("div");
+      before.className = "virtual-note";
+      before.textContent = "Đang hiện câu " + (renderStart + 1) + "–" +
+        (renderEnd + 1) + " / " + sentences.length +
+        " để máy không phải dựng toàn bộ sách cùng lúc. ";
+      var prevWin = document.createElement("button");
+      prevWin.type = "button";
+      prevWin.textContent = "Hiện đoạn trước";
+      prevWin.addEventListener("click", function () {
+        renderText(Math.max(0, renderStart - 400));
+        highlight(false);
+      });
+      before.appendChild(prevWin);
+      els.textView.appendChild(before);
+    }
     var paraEl = null, lastPara = -1;
-    sentences.forEach(function (s, i) {
-      if (s.para !== lastPara) {
-        paraEl = document.createElement("p");
-        els.textView.appendChild(paraEl);
-        lastPara = s.para;
-      }
-      var span = document.createElement("span");
-      span.className = "sentence";
-      span.id = "sent-" + i;
-      span.textContent = s.text;
-      span.addEventListener("click", function () { jumpTo(i, true); });
-      paraEl.appendChild(span);
-      paraEl.appendChild(document.createTextNode(" "));
-    });
+    for (var i = renderStart; i <= renderEnd; i++) {
+      (function (i) {
+        var s = sentences[i];
+        if (s.para !== lastPara) {
+          paraEl = document.createElement("p");
+          els.textView.appendChild(paraEl);
+          lastPara = s.para;
+        }
+        var span = document.createElement("span");
+        span.className = "sentence";
+        span.id = "sent-" + i;
+        span.textContent = s.text;
+        span.addEventListener("click", function () { jumpTo(i, true); });
+        paraEl.appendChild(span);
+        paraEl.appendChild(document.createTextNode(" "));
+      })(i);
+    }
+    if (renderEnd < sentences.length - 1) {
+      var after = document.createElement("div");
+      after.className = "virtual-note";
+      after.textContent = "Còn " + (sentences.length - renderEnd - 1) +
+        " câu phía sau trong phần này. ";
+      var nextWin = document.createElement("button");
+      nextWin.type = "button";
+      nextWin.textContent = "Hiện đoạn tiếp";
+      nextWin.addEventListener("click", function () {
+        renderText(Math.min(sentences.length - 1, renderEnd + 400));
+        highlight(false);
+      });
+      after.appendChild(nextWin);
+      els.textView.appendChild(after);
+    }
+  }
+
+  function ensureSentenceRendered(i) {
+    if (i < renderStart || i > renderEnd ||
+        (sentences.length > RENDER_WINDOW &&
+         (i - renderStart < 80 || renderEnd - i < 80) &&
+         i > 0 && i < sentences.length - 1)) {
+      renderText(i);
+    }
   }
 
   function updateStats() {
     if (!current) return;
-    var words = countWords(current.text);
+    var words = current.wordCount || countWords(current.text);
     var remainingWords = remainingWordsFrom[idx] || 0;
     var rate = parseFloat(els.speedRange.value) || 1;
     var remainingMins = remainingWords / (150 * rate);
@@ -3688,6 +4728,29 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
   }
 
   // ---------- Auto structure / table of contents ----------
+  // A novel part can contain hundreds of chapters and thousands of
+  // auto subdivisions. The TOC renders real headings (part/chapter/
+  // page/section) plus the active section, capped to a window, so
+  // opening the panel never builds tens of thousands of buttons.
+  var STRUCTURE_RENDER_CAP = 320;
+  function structureSectionsToRender() {
+    var all = structure.sections;
+    if (all.length <= STRUCTURE_RENDER_CAP) return all;
+    var active = sectionIndexForSentence(structure, idx);
+    var important = all.filter(function (sec) {
+      return sec.id === active || !sec.auto ||
+        sec.kind === "part" || sec.kind === "chapter" ||
+        sec.kind === "page" || sec.kind === "intro";
+    });
+    var pool = important.length >= 20 ? important : all;
+    if (pool.length <= STRUCTURE_RENDER_CAP) return pool;
+    var pos = pool.findIndex(function (sec) { return sec.id === active; });
+    if (pos < 0) pos = 0;
+    var from = Math.max(0, Math.min(pos - 120,
+      pool.length - STRUCTURE_RENDER_CAP));
+    return pool.slice(from, from + STRUCTURE_RENDER_CAP);
+  }
+
   function renderStructure() {
     els.structureList.innerHTML = "";
     if (!structure || !structure.sections.length) return;
@@ -3699,7 +4762,15 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
       : "Mục lục (" + structure.sections.length + " đoạn) — chạm một đoạn để nghe ngay từ đó";
     var minLevel = Math.min.apply(null,
       structure.sections.map(function (s) { return s.level; }));
-    structure.sections.forEach(function (sec) {
+    var visible = structureSectionsToRender();
+    if (visible.length < structure.sections.length) {
+      var note = document.createElement("p");
+      note.className = "note";
+      note.textContent = "Đang hiện " + visible.length + "/" +
+        structure.sections.length + " mục quanh vị trí đang nghe để mục lục không làm chậm máy.";
+      els.structureList.appendChild(note);
+    }
+    visible.forEach(function (sec) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "structure-item";
@@ -3719,35 +4790,50 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
       els.structureList.appendChild(btn);
     });
     lastStructureSection = -1;
-    updateStructureUi();
+    updateStructureUi(true);
   }
 
-  function updateStructureUi() {
+  function updateStructureMeta(sec) {
+    if (!sec) return;
+    var meta = $("structure-meta-" + sec.id);
+    if (!meta) return;
+    var done = idx > sec.endIdx ? sec.sentenceCount
+      : idx < sec.startIdx ? 0 : idx - sec.startIdx + 1;
+    var pct = sec.sentenceCount
+      ? Math.round((done / sec.sentenceCount) * 100) : 0;
+    var text = done + "/" + sec.sentenceCount + " câu · " + pct + "%";
+    if (meta.textContent !== text) meta.textContent = text;
+  }
+
+  function updateStructureUi(force) {
     if (!structure || !structure.sections.length) return;
     var active = sectionIndexForSentence(structure, idx);
-    structure.sections.forEach(function (sec) {
-      var meta = $("structure-meta-" + sec.id);
-      if (!meta) return;
-      var done = idx > sec.endIdx ? sec.sentenceCount
-        : idx < sec.startIdx ? 0 : idx - sec.startIdx + 1;
-      var pct = sec.sentenceCount
-        ? Math.round((done / sec.sentenceCount) * 100) : 0;
-      var text = done + "/" + sec.sentenceCount + " câu · " + pct + "%";
-      if (meta.textContent !== text) meta.textContent = text;
-    });
-    if (active === lastStructureSection) return;
-    lastStructureSection = active;
-    structure.sections.forEach(function (sec) {
-      var el = $("structure-" + sec.id);
-      if (el) el.classList.toggle("active", sec.id === active);
-    });
-    var activeEl = $("structure-" + active);
-    if (activeEl && els.structurePanel.open) {
-      activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    updateStructureMeta(structure.sections[active]);
+    if (active === lastStructureSection && !force) return;
+    var prevEl = $("structure-" + lastStructureSection);
+    if (prevEl) prevEl.classList.remove("active");
+    if (lastStructureSection >= 0) {
+      updateStructureMeta(structure.sections[lastStructureSection]);
     }
+    lastStructureSection = active;
+    var activeEl = $("structure-" + active);
+    if (!activeEl && structure.sections.length > STRUCTURE_RENDER_CAP) {
+      renderStructure();
+      return;
+    }
+    if (activeEl) {
+      activeEl.classList.add("active");
+      if (els.structurePanel.open) {
+        activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+    // Refresh visible progress labels only when the section changes,
+    // not on every sentence.
+    structureSectionsToRender().forEach(updateStructureMeta);
   }
 
   function highlight(scroll) {
+    ensureSentenceRendered(idx);
     var prev = els.textView.querySelector(".sentence.active");
     if (prev) prev.classList.remove("active");
     var el = $("sent-" + idx);
@@ -3759,8 +4845,87 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     updateProgress();
     updateStats();
     updateGenreUi();
-    updateStructureUi();
+    updateStructureUi(false);
     updateFilterUi();
+    updateNextPartBar();
+    propagateSplitSettings();
+    if (typeof updateComparePanel === "function") updateComparePanel();
+  }
+
+  // Reading settings shared by every part of a split book. Position
+  // and bookmarks stay independent per part.
+  var READING_SETTING_KEYS = ["speed", "pitch", "voiceURI", "mixedMode",
+    "nativeUnits", "foreignVoiceMode", "enVoiceURI", "prosodyLevel",
+    "genreOverride", "readHeadings", "normalizeSpeech", "keywordFilter"];
+  function settingsSignature(book) {
+    if (!book) return "";
+    return READING_SETTING_KEYS.map(function (k) {
+      return k + "=" + JSON.stringify(book[k]);
+    }).join("|");
+  }
+  function copyReadingSettings(from, to) {
+    READING_SETTING_KEYS.forEach(function (k) {
+      if (from[k] !== undefined) {
+        to[k] = k === "keywordFilter" && from[k]
+          ? JSON.parse(JSON.stringify(from[k])) : from[k];
+      }
+    });
+  }
+  function propagateSplitSettings() {
+    if (!current || !current.splitGroupId) return;
+    var sig = settingsSignature(current);
+    if (sig === lastSettingsSig) return;
+    lastSettingsSig = sig;
+    store.books.forEach(function (book) {
+      if (book.id !== current.id &&
+          book.splitGroupId === current.splitGroupId) {
+        copyReadingSettings(current, book);
+        store.saveBook(book);
+      }
+    });
+  }
+
+  function siblingPart(dir) {
+    if (!current || !current.splitGroupId) return null;
+    var targetId = dir > 0 ? current.nextPartId : current.prevPartId;
+    var byId = targetId && store.books.find(function (b) { return b.id === targetId; });
+    if (byId) return byId;
+    return store.books.find(function (b) {
+      return b.splitGroupId === current.splitGroupId &&
+        b.splitIndex === current.splitIndex + dir;
+    }) || null;
+  }
+  function updateNextPartBar() {
+    if (!els.nextPartBar) return;
+    var next = siblingPart(1);
+    var prev = siblingPart(-1);
+    var show = !!(current && current.splitCount > 1 && (next || prev));
+    els.nextPartBar.classList.toggle("hidden", !show);
+    if (!show) return;
+    var atEnd = idx >= sentences.length - 1;
+    els.nextPartText.textContent = atEnd && next
+      ? "Đã hết Phần " + current.splitIndex + "/" + current.splitCount +
+        ". Nghe tiếp Phần " + next.splitIndex + "/" + next.splitCount + "?"
+      : "“" + (current.splitTitle || current.title) + "” — Phần " +
+        current.splitIndex + "/" + current.splitCount;
+    els.prevPartBtn.disabled = !prev;
+    els.prevPartBtn.textContent = prev
+      ? "Phần " + prev.splitIndex + " trước" : "Phần trước";
+    els.nextPartBtn.disabled = !next;
+    els.nextPartBtn.textContent = next
+      ? "Nghe tiếp Phần " + next.splitIndex + "/" + next.splitCount
+      : "Đã là phần cuối";
+  }
+  function openSiblingPart(dir, autoplay) {
+    var target = siblingPart(dir);
+    if (!target) return;
+    var inheritFrom = current;
+    if (inheritFrom && target.splitGroupId === inheritFrom.splitGroupId) {
+      copyReadingSettings(inheritFrom, target);
+      store.saveBook(target);
+    }
+    openBook(target.id, true);
+    if (autoplay) startPlaying();
   }
 
   function savePositionSoon() {
@@ -3768,6 +4933,7 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     current.position = idx;
     current.speed = parseFloat(els.speedRange.value) || 1;
     current.pitch = parseFloat(els.pitchRange.value) || 1;
+    propagateSplitSettings();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       if (current) store.saveBook(current).then(renderLibrary);
@@ -3983,7 +5149,10 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
         setPlayUi(false);
         releaseWakeLock();
         savePositionSoon();
-        toast("Đã nghe hết cuốn này.");
+        updateNextPartBar();
+        toast(siblingPart(1)
+          ? "Đã hết phần này — bấm Nghe tiếp Phần " + siblingPart(1).splitIndex + " ở đầu trình đọc."
+          : "Đã nghe hết cuốn này.");
       }
       return;
     }
@@ -4009,7 +5178,11 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
         setPlayUi(false);
         releaseWakeLock();
         savePositionSoon();
-        toast(filterMode ? "Đã nghe hết các đoạn khớp." : "Đã nghe hết cuốn này.");
+        updateNextPartBar();
+        toast(filterMode ? "Đã nghe hết các đoạn khớp."
+          : siblingPart(1)
+            ? "Đã hết phần này — bấm Nghe tiếp Phần " + siblingPart(1).splitIndex + " ở đầu trình đọc."
+            : "Đã nghe hết cuốn này.");
       }
       return;
     }
@@ -4270,6 +5443,8 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
       }
     }
   });
+  els.prevPartBtn.addEventListener("click", function () { openSiblingPart(-1, false); });
+  els.nextPartBtn.addEventListener("click", function () { openSiblingPart(1, true); });
   els.prevParaBtn.addEventListener("click", function () { jumpSection(-1); });
   els.nextParaBtn.addEventListener("click", function () { jumpSection(1); });
   document.addEventListener("keydown", function (ev) {
@@ -4408,27 +5583,601 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     toast("Đã đánh dấu câu " + (idx + 1) + ".");
   });
 
+  // ---------- Unified import: paste / file / PDF / EPUB / link ----------
+  // Every route funnels into importTextAsBooks(), which auto-splits
+  // oversize text into linked part-books instead of rejecting it.
+  function defaultReadingSettings(fromBook) {
+    var settings = {
+      speed: 1, pitch: 1, voiceURI: "", mixedMode: "phonetic",
+      nativeUnits: true, foreignVoiceMode: "single", enVoiceURI: "",
+      prosodyLevel: "light", genreOverride: "auto", readHeadings: true,
+      normalizeSpeech: true
+    };
+    if (fromBook) copyReadingSettings(fromBook, settings);
+    return settings;
+  }
+
+  function sliceTranslationMeta(meta, part) {
+    if (!meta) return undefined;
+    var copy = JSON.parse(JSON.stringify(meta));
+    if (Array.isArray(copy.paragraphMap)) {
+      copy.paragraphMap = copy.paragraphMap.filter(function (entry) {
+        return entry.translatedPara >= part.paraStart &&
+               entry.translatedPara <= part.paraEnd;
+      }).map(function (entry) {
+        entry.translatedPara -= part.paraStart;
+        return entry;
+      });
+    }
+    if (Array.isArray(copy.handEditedParas)) {
+      copy.handEditedParas = copy.handEditedParas.filter(function (para) {
+        return para >= part.paraStart && para <= part.paraEnd;
+      }).map(function (para) { return para - part.paraStart; });
+    }
+    return copy;
+  }
+
+  function importTextAsBooks(opts) {
+    var text = String(opts.text || "").trim();
+    if (!text) return Promise.resolve({ books: [], parts: [], failures: 0 });
+    var parts = opts.parts || splitLargeText(text, {
+      mode: opts.splitMode || "auto",
+      target: opts.splitTarget || LARGE_BOOK_TARGET
+    });
+    if (!parts.length) return Promise.resolve({ books: [], parts: [], failures: 0 });
+    var baseTitle = String(opts.title || "Không tên").trim() || "Không tên";
+    var groupId = parts.length > 1 ? newId() : "";
+    var ids = parts.map(function () { return newId(); });
+    var settings = defaultReadingSettings(opts.settingsFrom);
+    var books = parts.map(function (part, i) {
+      var book = {
+        id: ids[i],
+        title: splitPartTitle(baseTitle, i + 1, parts.length),
+        text: part.text,
+        position: i === 0 ? (opts.position || 0) : 0,
+        bookmarks: i === 0 && Array.isArray(opts.bookmarks) ? opts.bookmarks : [],
+        charCount: part.charCount,
+        wordCount: part.wordCount,
+        pdf: slicePdfMetadata(opts.pdf, part.paraStart, part.paraEnd),
+        sourceLabel: opts.sourceLabel || "",
+        sourceUrl: opts.sourceUrl || "",
+        licenseLabel: opts.licenseLabel || "",
+        author: opts.author || "",
+        pronounConventions: JSON.parse(JSON.stringify(
+          opts.pronounConventions || [])),
+        translationMeta: sliceTranslationMeta(opts.translationMeta, part),
+        splitGroupId: groupId,
+        splitTitle: parts.length > 1 ? baseTitle : "",
+        splitIndex: i + 1,
+        splitCount: parts.length,
+        prevPartId: i > 0 ? ids[i - 1] : "",
+        nextPartId: i + 1 < parts.length ? ids[i + 1] : "",
+        createdAt: Date.now(), updatedAt: Date.now()
+      };
+      copyReadingSettings(settings, book);
+      if (opts.keywordFilter) {
+        book.keywordFilter = JSON.parse(JSON.stringify(opts.keywordFilter));
+      }
+      return book;
+    });
+    var failures = 0;
+    var chain = Promise.resolve();
+    books.forEach(function (book) {
+      chain = chain.then(function () {
+        return store.saveBook(book).then(function (ok) {
+          if (!ok) failures++;
+        });
+      });
+    });
+    return chain.then(function () {
+      renderLibrary();
+      if (opts.openFirst !== false && books.length) openBook(books[0].id, true);
+      if (parts.length > 1) {
+        toast("Sách lớn đã tự tách thành " + parts.length +
+          " phần — đang mở Phần 1/" + parts.length + ".");
+      } else if (!opts.quiet) {
+        toast("Đã lưu vào thư viện trên thiết bị này.");
+      }
+      if (failures) {
+        toast("Thiết bị chưa lưu bền được " + failures +
+          " phần (có thể hết dung lượng trình duyệt). Hãy xuất sao lưu JSON và xóa bớt sách cũ.");
+      }
+      return { books: books, parts: parts, failures: failures };
+    });
+  }
+
+  function currentDraftImport() {
+    if (pendingImport && pendingImport.text) {
+      return {
+        title: els.bookTitle.value.trim() || pendingImport.title || "Không tên",
+        text: pendingImport.text,
+        pdf: pendingImport.pdf,
+        sourceLabel: pendingImport.sourceLabel || "",
+        sourceUrl: pendingImport.sourceUrl || "",
+        licenseLabel: pendingImport.licenseLabel || "",
+        author: pendingImport.author || ""
+      };
+    }
+    var text = els.bookText.value.trim();
+    return {
+      title: els.bookTitle.value.trim() ||
+        text.split(/\n/)[0].slice(0, 60) || "Không tên",
+      text: text
+    };
+  }
+
+  function clearDraft() {
+    pendingImport = null;
+    splitPreviewState = null;
+    els.bookTitle.value = "";
+    els.bookText.value = "";
+    els.splitPreview.innerHTML = "";
+    els.splitStatus.textContent = "";
+    updateDraftCount();
+  }
+
+  function setPendingImport(data, message) {
+    pendingImport = data;
+    splitPreviewState = null;
+    if (data.title && !els.bookTitle.value.trim()) {
+      els.bookTitle.value = data.title;
+    }
+    els.bookText.value = "";
+    updateDraftCount();
+    els.draftCount.textContent =
+      data.text.length.toLocaleString("vi-VN") + " ký tự · " +
+      countWords(data.text).toLocaleString("vi-VN") +
+      " từ (đang giữ ngoài ô dán để máy không chậm)";
+    if (data.text.length > LARGE_BOOK_THRESHOLD) {
+      els.splitPanel.open = true;
+      renderSplitPreview();
+    }
+    if (message) toast(message);
+  }
+
+  function renderSplitPreview() {
+    var draft = currentDraftImport();
+    if (!draft.text) {
+      els.splitStatus.textContent = "Hãy dán văn bản, tải file hoặc nạp từ link trước.";
+      els.splitPreview.innerHTML = "";
+      splitPreviewState = null;
+      return null;
+    }
+    var mode = els.splitModeSelect.value || "auto";
+    var target = parseInt(els.splitSizeSelect.value, 10) || LARGE_BOOK_TARGET;
+    var parts = splitLargeText(draft.text, { mode: mode, target: target });
+    splitPreviewState = { draft: draft, parts: parts, mode: mode, target: target };
+    els.splitStatus.textContent = parts.length > 1
+      ? "Sẽ tách thành " + parts.length + " phần. Mỗi phần là một cuốn riêng; cài đặt đọc kế thừa từ Phần 1, vị trí nghe độc lập."
+      : "Văn bản này nằm trong một phần, không cần tách.";
+    els.splitPreview.innerHTML = "";
+    parts.forEach(function (part, i) {
+      var row = document.createElement("div");
+      row.className = "split-part";
+      var meta = document.createElement("div");
+      meta.className = "split-part-meta";
+      var title = document.createElement("strong");
+      title.textContent = splitPartTitle(draft.title, i + 1, parts.length);
+      var sub = document.createElement("div");
+      sub.className = "note";
+      sub.textContent = part.charCount.toLocaleString("vi-VN") + " ký tự · " +
+        part.wordCount.toLocaleString("vi-VN") + " từ" +
+        (part.chapterCount
+          ? " · " + part.chapterCount + " chương/mục: " +
+            part.firstChapter + (part.lastChapter &&
+              part.lastChapter !== part.firstChapter
+              ? " → " + part.lastChapter : "")
+          : " · cắt ở ranh giới đoạn văn");
+      meta.appendChild(title); meta.appendChild(sub);
+      var download = document.createElement("button");
+      download.type = "button";
+      download.textContent = "Tải .txt";
+      download.addEventListener("click", function () {
+        var blob = new Blob([part.text], { type: "text/plain;charset=utf-8" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = splitPartTitle(draft.title, i + 1, parts.length)
+          .replace(/[\\/:*?"<>|]/g, "-") + ".txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      });
+      row.appendChild(meta); row.appendChild(download);
+      els.splitPreview.appendChild(row);
+    });
+    return splitPreviewState;
+  }
+
+  els.splitPreviewBtn.addEventListener("click", renderSplitPreview);
+  els.splitModeSelect.addEventListener("change", function () {
+    if (splitPreviewState) renderSplitPreview();
+  });
+  els.splitSizeSelect.addEventListener("change", function () {
+    if (splitPreviewState) renderSplitPreview();
+  });
+  els.splitImportBtn.addEventListener("click", function () {
+    var state = splitPreviewState || renderSplitPreview();
+    if (!state) return;
+    var draft = state.draft;
+    importTextAsBooks({
+      title: draft.title, text: draft.text, parts: state.parts,
+      pdf: draft.pdf, sourceLabel: draft.sourceLabel,
+      sourceUrl: draft.sourceUrl, licenseLabel: draft.licenseLabel,
+      author: draft.author
+    }).then(clearDraft);
+  });
+
+  // ----- EPUB extraction (JSZip lazily from pinned CDN) -----
+  var JSZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+  var jsZipPromise = null;
+  function loadJsZip() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    if (jsZipPromise) return jsZipPromise;
+    jsZipPromise = new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.src = JSZIP_URL;
+      script.onload = function () {
+        if (window.JSZip) resolve(window.JSZip);
+        else reject(new Error("jszip-missing"));
+      };
+      script.onerror = function () {
+        jsZipPromise = null;
+        reject(new Error("jszip-load-failed"));
+      };
+      document.head.appendChild(script);
+    });
+    return jsZipPromise;
+  }
+
+  function extractEpub(buffer) {
+    return loadJsZip().then(function (JSZip) {
+      return JSZip.loadAsync(buffer);
+    }).then(function (zip) {
+      var readText = function (path) {
+        var entry = zip.file(path);
+        return entry ? entry.async("string") : Promise.resolve("");
+      };
+      return readText("META-INF/container.xml").then(function (container) {
+        var opfPath = parseEpubContainer(container);
+        if (!opfPath) throw new Error("epub-no-opf");
+        return readText(opfPath).then(function (opfXml) {
+          var opf = parseEpubOpf(opfXml, opfPath);
+          if (!opf.spine.length) throw new Error("epub-empty-spine");
+          var tocPromise = opf.nav
+            ? readText(opf.nav.href).then(function (navXml) {
+                return parseEpubNav(navXml, opf.nav.href);
+              })
+            : opf.ncx
+              ? readText(opf.ncx.href).then(function (ncxXml) {
+                  return parseEpubNcx(ncxXml, opf.ncx.href);
+                })
+              : Promise.resolve([]);
+          var chapters = [];
+          var chain = Promise.resolve();
+          opf.spine.forEach(function (item, i) {
+            chain = chain.then(function () {
+              if (i === 0 || i % 25 === 0) {
+                toast("Đang trích xuất EPUB: mục " + (i + 1) + "/" +
+                  opf.spine.length + "…");
+              }
+              return readText(item.href).then(function (xhtml) {
+                chapters.push({
+                  href: item.href,
+                  text: htmlToBookText(xhtml).text
+                });
+              });
+            });
+          });
+          return chain.then(function () { return tocPromise; })
+            .then(function (toc) {
+              var assembled = assembleEpubChapters(chapters, toc);
+              if (!assembled.text || assembled.text.replace(/\s/g, "").length < 20) {
+                throw new Error("epub-no-text");
+              }
+              return {
+                title: opf.title, author: opf.creator,
+                language: opf.language, rights: opf.rights,
+                text: assembled.text,
+                pdf: { pages: [], outline: assembled.outline,
+                       numPages: 0, epub: true },
+                chapterCount: assembled.chapterCount
+              };
+            });
+        });
+      });
+    });
+  }
+
+  function handleEpubBuffer(buffer, fallbackTitle, source) {
+    source = source || {};
+    toast("Đang mở EPUB trên thiết bị này…");
+    return extractEpub(buffer).then(function (result) {
+      return importTextAsBooks({
+        title: els.bookTitle.value.trim() || result.title ||
+          fallbackTitle || "Không tên",
+        text: result.text, pdf: result.pdf,
+        author: result.author || source.author || "",
+        sourceLabel: source.sourceLabel || "EPUB",
+        sourceUrl: source.sourceUrl || "",
+        licenseLabel: result.rights
+          ? detectLicenseLabel(result.rights, result.rights)
+          : (source.licenseLabel || "")
+      });
+    }).then(function () { clearDraft(); })
+    .catch(function (err) {
+      if (err && err.message === "jszip-load-failed") {
+        toast("Chưa tải được bộ giải nén EPUB — lần đầu mở EPUB cần có mạng, hãy thử lại khi có kết nối.");
+      } else {
+        toast("Không đọc được file EPUB này (có thể bị hỏng hoặc bị khóa DRM).");
+      }
+    });
+  }
+
+  // ----- Import from open-source links -----
+  function fetchImport(url, sourceLabel, asBuffer) {
+    return fetch(url, { credentials: "omit", redirect: "follow" })
+      .then(function (res) {
+        if (!res.ok) {
+          var err = new Error("http-" + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        return asBuffer ? res.arrayBuffer() : res.text();
+      })
+      .catch(function (err) {
+        if (err && err.status) throw err;
+        var corsErr = new Error(corsBlockedMessage(sourceLabel));
+        corsErr.isCors = true;
+        throw corsErr;
+      });
+  }
+
+  function importExtractedText(data) {
+    if (!data.text || data.text.replace(/\s/g, "").length < 200) {
+      els.linkStatus.textContent =
+        "Link này không chứa đủ văn bản sách để đọc. Hãy dùng link trực tiếp tới file .txt/.md/.pdf/.epub hoặc trang sách cụ thể.";
+      toast("Link không chứa đủ văn bản sách.");
+      return Promise.resolve();
+    }
+    els.linkStatus.textContent = "Đã tải từ " + (data.sourceLabel || "link") +
+      (data.licenseLabel ? " · " + data.licenseLabel : "") +
+      ". Sách lớn sẽ tự tách thành nhiều phần.";
+    return importTextAsBooks(data).then(function () {
+      els.linkUrl.value = "";
+      clearDraft();
+    });
+  }
+
+  function importWikisource(info) {
+    var fetchPage = function (title) {
+      var api = info.apiOrigin +
+        "/w/api.php?action=parse&prop=text&format=json&origin=*&page=" +
+        encodeURIComponent(title);
+      return fetchImport(api, info.sourceLabel, false).then(function (raw) {
+        var data = JSON.parse(raw);
+        if (!data.parse || !data.parse.text) {
+          throw new Error("wikisource-missing-page");
+        }
+        return data.parse.text["*"] || "";
+      });
+    };
+    return fetchPage(info.pageTitle).then(function (html) {
+      var prefix = info.pageTitle + "/";
+      var hrefRe = /href="\/wiki\/([^"#?]+)"/g, m, subpages = [], seen = {};
+      while ((m = hrefRe.exec(html)) !== null) {
+        var title = decodeURIComponent(m[1]).replace(/_/g, " ");
+        if (title.indexOf(prefix) === 0 && !seen[title]) {
+          seen[title] = true;
+          subpages.push(title);
+        }
+      }
+      var mainText = htmlToBookText(html).text;
+      if (subpages.length < 2 || mainText.length > 120000) {
+        return { text: mainText, title: info.pageTitle };
+      }
+      els.linkStatus.textContent = "Wikisource có " + subpages.length +
+        " trang con/chương — đang tải lần lượt…";
+      var texts = [];
+      var chain = Promise.resolve();
+      subpages.slice(0, 600).forEach(function (title, i) {
+        chain = chain.then(function () {
+          if (i % 20 === 0) {
+            els.linkStatus.textContent = "Đang tải Wikisource: chương " +
+              (i + 1) + "/" + Math.min(subpages.length, 600) + "…";
+          }
+          return fetchPage(title).then(function (subHtml) {
+            var heading = title.slice(prefix.length);
+            texts.push(heading + "\n\n" + htmlToBookText(subHtml).text);
+          }).catch(function () { /* skip a missing subpage, keep the rest */ });
+        });
+      });
+      return chain.then(function () {
+        return { text: texts.join("\n\n"), title: info.pageTitle };
+      });
+    }).then(function (result) {
+      return importExtractedText({
+        title: els.bookTitle.value.trim() || result.title,
+        text: result.text, sourceLabel: info.sourceLabel,
+        sourceUrl: els.linkUrl.value.trim(),
+        licenseLabel: info.licenseHint
+      });
+    });
+  }
+
+  function importInternetArchive(info) {
+    return fetchImport(info.fetchUrl, info.sourceLabel, false)
+      .then(function (raw) {
+        var data = JSON.parse(raw);
+        var meta = data.metadata || {};
+        var files = data.files || [];
+        var pick = function (test) {
+          return files.filter(function (f) { return test(f.name || ""); })
+            .sort(function (a, b) {
+              return (parseInt(a.size, 10) || 0) - (parseInt(b.size, 10) || 0);
+            })[0];
+        };
+        var chosen = pick(function (n) { return /_djvu\.txt$/i.test(n); }) ||
+          pick(function (n) { return /\.txt$/i.test(n); }) ||
+          pick(function (n) { return /\.epub$/i.test(n); }) ||
+          pick(function (n) { return /\.pdf$/i.test(n); });
+        if (!chosen) {
+          throw new Error("Internet Archive không có file txt/epub/pdf công khai cho mục này (có thể là sách mượn có khóa).");
+        }
+        var fileUrl = "https://archive.org/download/" +
+          encodeURIComponent(info.identifier) + "/" +
+          chosen.name.split("/").map(encodeURIComponent).join("/");
+        var license = meta.licenseurl || meta.rights || info.licenseHint;
+        var title = els.bookTitle.value.trim() ||
+          (Array.isArray(meta.title) ? meta.title[0] : meta.title) ||
+          info.identifier;
+        var author = Array.isArray(meta.creator)
+          ? meta.creator.join(", ") : (meta.creator || "");
+        if (/\.epub$/i.test(chosen.name)) {
+          return fetchImport(fileUrl, info.sourceLabel, true)
+            .then(function (buffer) {
+              return handleEpubBuffer(buffer, title, {
+                sourceLabel: info.sourceLabel,
+                sourceUrl: els.linkUrl.value.trim(),
+                licenseLabel: String(license), author: author
+              });
+            });
+        }
+        if (/\.pdf$/i.test(chosen.name)) {
+          return fetchImport(fileUrl, info.sourceLabel, true)
+            .then(function (buffer) {
+              return handlePdfBuffer(buffer, title, {
+                sourceLabel: info.sourceLabel,
+                sourceUrl: els.linkUrl.value.trim(),
+                licenseLabel: String(license), author: author
+              });
+            });
+        }
+        return fetchImport(fileUrl, info.sourceLabel, false)
+          .then(function (text) {
+            return importExtractedText({
+              title: title, text: text, author: author,
+              sourceLabel: info.sourceLabel,
+              sourceUrl: els.linkUrl.value.trim(),
+              licenseLabel: detectLicenseLabel(String(license), String(license))
+            });
+          });
+      });
+  }
+
+  function handleLinkImport() {
+    var rawUrl = els.linkUrl.value.trim();
+    var info = classifyImportUrl(rawUrl);
+    if (!info.ok) {
+      els.linkStatus.textContent = info.error;
+      toast(info.error);
+      return;
+    }
+    els.linkImportBtn.disabled = true;
+    els.linkStatus.textContent = "Đang tải từ " + info.sourceLabel + "…";
+    var done = function () { els.linkImportBtn.disabled = false; };
+    var work;
+    if (info.kind === "wikisource") work = importWikisource(info);
+    else if (info.kind === "internet-archive" && info.format === "metadata") {
+      work = importInternetArchive(info);
+    } else if (info.format === "epub") {
+      work = fetchImport(info.fetchUrl, info.sourceLabel, true)
+        .then(function (buffer) {
+          return handleEpubBuffer(buffer,
+            els.bookTitle.value.trim() || info.titleHint, {
+              sourceLabel: info.sourceLabel, sourceUrl: rawUrl,
+              licenseLabel: info.licenseHint
+            });
+        });
+    } else if (info.format === "pdf") {
+      work = fetchImport(info.fetchUrl, info.sourceLabel, true)
+        .then(function (buffer) {
+          return handlePdfBuffer(buffer,
+            els.bookTitle.value.trim() || info.titleHint, {
+              sourceLabel: info.sourceLabel, sourceUrl: rawUrl,
+              licenseLabel: info.licenseHint
+            });
+        });
+    } else {
+      work = fetchImport(info.fetchUrl, info.sourceLabel, false)
+        .then(function (raw) {
+          var isHtml = info.format === "html" || /^\s*</.test(raw);
+          var extracted = isHtml ? htmlToBookText(raw)
+            : { text: raw, title: "" };
+          var text = info.kind === "gutenberg"
+            ? stripGutenbergBoilerplate(extracted.text) : extracted.text;
+          return importExtractedText({
+            title: els.bookTitle.value.trim() || extracted.title ||
+              info.titleHint || titleFromUrlPath(new URL(rawUrl).pathname) ||
+              "Không tên",
+            text: text, sourceLabel: info.sourceLabel, sourceUrl: rawUrl,
+            licenseLabel: detectLicenseLabel(raw, info.licenseHint)
+          });
+        });
+    }
+    work.then(done).catch(function (err) {
+      done();
+      var message = err && err.isCors ? err.message
+        : err && err.status
+          ? "Nguồn trả lỗi HTTP " + err.status +
+            ". Kiểm tra lại link, hoặc tải file về rồi nạp bằng nút tải file."
+          : (err && err.message) ||
+            "Không tải được sách từ link này. Hãy thử link trực tiếp tới file .txt/.md/.pdf/.epub.";
+      els.linkStatus.textContent = message;
+      toast(message);
+    });
+  }
+  els.linkImportBtn.addEventListener("click", handleLinkImport);
+  els.linkExampleBtn.addEventListener("click", function () {
+    els.linkUrl.value = "https://www.gutenberg.org/ebooks/135";
+    if (!els.bookTitle.value.trim()) els.bookTitle.value = "Les Misérables";
+    handleLinkImport();
+  });
+
+
   // ---------- Add book ----------
   function updateDraftCount() {
+    if (pendingImport && pendingImport.text && !els.bookText.value) return;
     var text = els.bookText.value;
     els.draftCount.textContent = text.length.toLocaleString("vi-VN") + " ký tự · " +
-      countWords(text).toLocaleString("vi-VN") + " từ";
+      countWords(text).toLocaleString("vi-VN") + " từ" +
+      (text.length > LARGE_BOOK_THRESHOLD
+        ? " — sách lớn, sẽ tự tách thành nhiều phần khi lưu" : "");
   }
-  els.bookText.addEventListener("input", updateDraftCount);
+  els.bookText.addEventListener("input", function () {
+    if (els.bookText.value) { pendingImport = null; splitPreviewState = null; }
+    updateDraftCount();
+  });
 
   els.fileInput.addEventListener("change", function () {
     var file = els.fileInput.files && els.fileInput.files[0];
     if (!file) return;
     els.fileInput.value = "";
     if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
-      handlePdfFile(file);
+      file.arrayBuffer().then(function (buffer) {
+        return handlePdfBuffer(buffer,
+          file.name.replace(/\.pdf$/i, ""), { sourceLabel: "File PDF" });
+      }).catch(function () { toast("Không đọc được file PDF này."); });
+      return;
+    }
+    if (/\.epub$/i.test(file.name) ||
+        file.type === "application/epub+zip") {
+      file.arrayBuffer().then(function (buffer) {
+        return handleEpubBuffer(buffer,
+          file.name.replace(/\.epub$/i, ""), { sourceLabel: "File EPUB" });
+      }).catch(function () { toast("Không đọc được file EPUB này."); });
       return;
     }
     file.text().then(function (text) {
-      els.bookText.value = text;
-      if (!els.bookTitle.value.trim()) {
-        els.bookTitle.value = file.name.replace(/\.(txt|md)$/i, "");
+      var title = file.name.replace(/\.(txt|md)$/i, "");
+      if (text.length > LARGE_BOOK_THRESHOLD) {
+        setPendingImport({ title: title, text: text, sourceLabel: "File " + file.name },
+          "File lớn đã nạp — xem trước các phần rồi bấm Tách & nhập, hoặc Lưu để tự tách.");
+        return;
       }
+      pendingImport = null;
+      els.bookText.value = text;
+      if (!els.bookTitle.value.trim()) els.bookTitle.value = title;
       updateDraftCount();
       toast("Đã nạp file " + file.name + ".");
     }).catch(function () { toast("Không đọc được file này."); });
@@ -4441,8 +6190,15 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
       return;
     }
     navigator.clipboard.readText().then(function (text) {
-      if (text) { els.bookText.value = text; updateDraftCount(); }
-      else toast("Bộ nhớ tạm đang trống.");
+      if (!text) { toast("Bộ nhớ tạm đang trống."); return; }
+      if (text.length > LARGE_BOOK_THRESHOLD) {
+        setPendingImport({ title: els.bookTitle.value.trim(), text: text },
+          "Văn bản lớn đã nạp — sẽ tự tách thành nhiều phần khi lưu.");
+      } else {
+        pendingImport = null;
+        els.bookText.value = text;
+        updateDraftCount();
+      }
     }).catch(function () {
       toast("Chưa được cấp quyền đọc bộ nhớ tạm — hãy dán thủ công vào ô văn bản.");
       els.bookText.focus();
@@ -4450,24 +6206,9 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
   });
 
   els.addBookBtn.addEventListener("click", function () {
-    var text = els.bookText.value.trim();
-    if (!text) { toast("Hãy dán hoặc tải văn bản vào trước."); return; }
-    var title = els.bookTitle.value.trim() ||
-      text.split(/\n/)[0].slice(0, 60) || "Không tên";
-    var book = {
-      id: newId(), title: title, text: text,
-      position: 0, speed: 1, pitch: 1, voiceURI: "",
-      mixedMode: "phonetic", nativeUnits: true, foreignVoiceMode: "single", enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto", readHeadings: true, normalizeSpeech: true,
-      bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
-    };
-    store.saveBook(book).then(function () {
-      els.bookTitle.value = "";
-      els.bookText.value = "";
-      updateDraftCount();
-      renderLibrary();
-      openBook(book.id, true);
-      toast("Đã lưu vào thư viện trên thiết bị này.");
-    });
+    var draft = currentDraftImport();
+    if (!draft.text) { toast("Hãy dán, tải file hoặc nạp từ link trước."); return; }
+    importTextAsBooks(draft).then(clearDraft);
   });
 
 
@@ -4524,12 +6265,11 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     }));
   }
 
-  function handlePdfFile(file) {
+  function handlePdfBuffer(buffer, fallbackTitle, source) {
+    source = source || {};
     toast("Đang mở PDF trên thiết bị này…");
-    loadPdfJs().then(function (pdfjsLib) {
-      return file.arrayBuffer().then(function (buffer) {
-        return pdfjsLib.getDocument({ data: buffer }).promise;
-      });
+    return loadPdfJs().then(function (pdfjsLib) {
+      return pdfjsLib.getDocument({ data: buffer }).promise;
     }).then(function (doc) {
       var metaPromise = doc.getMetadata()
         .then(function (meta) {
@@ -4571,22 +6311,21 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
         return;
       }
       var title = els.bookTitle.value.trim() || result.metaTitle ||
-        file.name.replace(/\.pdf$/i, "") || "Không tên";
-      var book = {
-        id: newId(), title: title, text: result.assembled.text,
-        position: 0, speed: 1, pitch: 1, voiceURI: "",
-        mixedMode: "phonetic", nativeUnits: true, foreignVoiceMode: "single",
-        enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto",
-        readHeadings: true, normalizeSpeech: true,
+        fallbackTitle || "Không tên";
+      return importTextAsBooks({
+        title: title, text: result.assembled.text,
         pdf: { pages: result.assembled.pages, outline: result.outline,
                numPages: result.numPages },
-        bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
-      };
-      store.saveBook(book).then(function () {
-        els.bookTitle.value = "";
-        renderLibrary();
-        openBook(book.id, true);
-        toast("Đã nạp PDF " + result.numPages + " trang vào thư viện trên thiết bị này.");
+        sourceLabel: source.sourceLabel || "File PDF",
+        sourceUrl: source.sourceUrl || "",
+        licenseLabel: source.licenseLabel || "",
+        author: source.author || ""
+      }).then(function (result2) {
+        clearDraft();
+        if (result2.parts.length <= 1) {
+          toast("Đã nạp PDF " + result.numPages +
+            " trang vào thư viện trên thiết bị này.");
+        }
       });
     }).catch(function (err) {
       var name = err && err.name ? err.name : "";
@@ -4649,7 +6388,14 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
         "hoặc mở rộng phạm vi đoạn (Đoạn văn → Mục/chương).";
       return;
     }
-    filterMatches.forEach(function (match, mi) {
+    if (filterMatches.length > 200) {
+      var capNote = document.createElement("p");
+      capNote.className = "note";
+      capNote.textContent = "Có " + filterMatches.length +
+        " đoạn khớp; đang hiện 200 đoạn đầu để máy không chậm. Chế độ Đọc đoạn khớp vẫn đi qua tất cả.";
+      els.filterResults.appendChild(capNote);
+    }
+    filterMatches.slice(0, 200).forEach(function (match, mi) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "structure-item";
@@ -4762,6 +6508,557 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     if (target === -1) { toast("Đây là đoạn khớp đầu tiên."); return; }
     jumpTo(target, true);
   });
+
+  // ---------- Translation: separate linked book, original untouched ----------
+  var TRANSLATE_SETTINGS_KEY = "doc-sach-nguyen-van-translate-settings";
+  function loadTranslateSettings() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(TRANSLATE_SETTINGS_KEY) || "{}");
+      els.translateEndpoint.value = saved.endpoint || "";
+      els.translateApiKey.value = saved.apiKey || "";
+    } catch (e) { /* defaults */ }
+  }
+  function saveTranslateSettings() {
+    try {
+      localStorage.setItem(TRANSLATE_SETTINGS_KEY, JSON.stringify({
+        endpoint: els.translateEndpoint.value.trim(),
+        apiKey: els.translateApiKey.value.trim()
+      }));
+    } catch (e) { /* non-fatal */ }
+  }
+  els.translateEndpoint.addEventListener("change", saveTranslateSettings);
+  els.translateApiKey.addEventListener("change", saveTranslateSettings);
+
+  function updateSourceInfo() {
+    if (!current) { els.sourceInfo.textContent = ""; return; }
+    var bits = [];
+    if (current.author) bits.push(current.author);
+    if (current.sourceLabel) bits.push("Nguồn: " + current.sourceLabel);
+    if (current.licenseLabel) bits.push(current.licenseLabel);
+    if (current.translationMeta) {
+      bits.push("Bản dịch máy " +
+        (current.translationMeta.sourceLang || "") + " → " +
+        (current.translationMeta.targetLang || "") +
+        " — không phải nguyên văn");
+    }
+    els.sourceInfo.textContent = bits.join(" · ");
+  }
+
+  function linkedTranslationBook() {
+    if (!current) return null;
+    if (current.translationMeta) return current;
+    return store.books.filter(function (b) {
+      return b.translationMeta &&
+        b.translationMeta.originalBookId === current.id;
+    }).sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); })[0] || null;
+  }
+  function linkedOriginalBook() {
+    if (!current || !current.translationMeta) return null;
+    return store.books.find(function (b) {
+      return b.id === current.translationMeta.originalBookId;
+    }) || null;
+  }
+  function updateTranslationUi() {
+    loadTranslateSettings();
+    var original = linkedOriginalBook();
+    var translation = linkedTranslationBook();
+    els.openOriginalBtn.classList.toggle("hidden", !original);
+    els.openTranslationBtn.classList.toggle("hidden",
+      !translation || translation === current);
+    var isTranslation = !!(current && current.translationMeta);
+    els.editParagraphBtn.disabled = !isTranslation;
+    els.findReplaceApplyBtn.disabled = !isTranslation;
+    els.pronounApplyBtn.disabled = !isTranslation;
+    if (current && !isTranslation && !els.translateStatus.textContent) {
+      els.translateStatus.textContent = translation
+        ? "Đã có bản dịch liên kết với cuốn này."
+        : "Bản dịch sẽ lưu thành cuốn riêng; bản gốc giữ nguyên.";
+    }
+    updateComparePanel();
+  }
+  els.openOriginalBtn.addEventListener("click", function () {
+    var original = linkedOriginalBook();
+    if (original) openBook(original.id, true);
+  });
+  els.openTranslationBtn.addEventListener("click", function () {
+    var translation = linkedTranslationBook();
+    if (translation) openBook(translation.id, true);
+  });
+
+  function currentParagraphIndex() {
+    return sentences[idx] ? sentences[idx].para : 0;
+  }
+  function paragraphStartSentence(paraIdx) {
+    for (var i = 0; i < sentences.length; i++) {
+      if (sentences[i].para === paraIdx) return i;
+    }
+    return idx;
+  }
+  function updateComparePanel() {
+    if (!els.comparePanel) return;
+    var show = els.compareToggle.checked && !!current;
+    els.comparePanel.classList.toggle("hidden", !show);
+    if (!show) return;
+    var para = currentParagraphIndex();
+    var blocks = getRawBlocks(current.text);
+    var originalText = "", translatedText = "";
+    if (current.translationMeta) {
+      translatedText = blocks[para] || "";
+      var original = linkedOriginalBook();
+      var entry = (current.translationMeta.paragraphMap || []).find(function (e) {
+        return e.translatedPara === para;
+      });
+      if (original && entry) {
+        originalText = getRawBlocks(original.text)[entry.originalPara] || "";
+        if (entry.status === "failed") {
+          translatedText += "\n\n[Đoạn này dịch lỗi nên giữ nguyên văn.]";
+        }
+      } else {
+        originalText = "(Không tìm thấy bản gốc liên kết trên thiết bị này.)";
+      }
+      var handEdited = (current.translationMeta.handEditedParas || [])
+        .indexOf(para) !== -1;
+      if (handEdited) translatedText += "\n\n[Đoạn đã sửa tay.]";
+    } else {
+      originalText = blocks[para] || "";
+      var translation = linkedTranslationBook();
+      if (translation) {
+        var rev = (translation.translationMeta.paragraphMap || []).find(function (e) {
+          return e.originalPara === para;
+        });
+        translatedText = rev
+          ? (getRawBlocks(translation.text)[rev.translatedPara] || "")
+          : "(Đoạn này chưa có trong bản dịch đã lưu.)";
+      } else {
+        translatedText = "(Chưa có bản dịch cho cuốn này.)";
+      }
+    }
+    els.compareOriginal.textContent = originalText;
+    els.compareTranslated.textContent = translatedText;
+  }
+  els.compareToggle.addEventListener("change", updateComparePanel);
+  els.compareTranslated.addEventListener("click", function () {
+    if (current && current.translationMeta) els.editParagraphBtn.click();
+  });
+
+  function sleepMs(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+  function translateViaLibre(text, sourceLang, targetLang) {
+    var endpoint = els.translateEndpoint.value.trim().replace(/\/$/, "");
+    if (!endpoint) return Promise.reject(new Error("no-libre-endpoint"));
+    var url = /\/translate$/.test(endpoint) ? endpoint : endpoint + "/translate";
+    var body = { q: text, source: sourceLang, target: targetLang, format: "text" };
+    var apiKey = els.translateApiKey.value.trim();
+    if (apiKey) body.api_key = apiKey;
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      if (!res.ok) throw new Error("libre-http-" + res.status);
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.translatedText) throw new Error("libre-empty");
+      return data.translatedText;
+    });
+  }
+  function translateViaMyMemory(text, sourceLang, targetLang) {
+    var url = "https://api.mymemory.translated.net/get?q=" +
+      encodeURIComponent(text) + "&langpair=" +
+      encodeURIComponent(sourceLang + "|" + targetLang);
+    return fetch(url, { credentials: "omit" }).then(function (res) {
+      if (!res.ok) throw new Error("mymemory-http-" + res.status);
+      return res.json();
+    }).then(function (data) {
+      var translated = data && data.responseData &&
+        data.responseData.translatedText;
+      if (!translated || /QUERY LENGTH LIMIT|INVALID|NO QUERY SPECIFIED/i.test(translated)) {
+        throw new Error("mymemory-empty");
+      }
+      return translated;
+    });
+  }
+  function translateChunk(text, sourceLang, targetLang, job) {
+    if (job.cancelled) return Promise.reject(new Error("cancelled"));
+    var attempt = function () {
+      return translateViaLibre(text, sourceLang, targetLang)
+        .catch(function (err) {
+          if (job.cancelled) throw err;
+          return translateViaMyMemory(text, sourceLang, targetLang);
+        });
+    };
+    return attempt().catch(function (err) {
+      if (job.cancelled) throw err;
+      // One rate-limit-aware retry; then the paragraph is marked
+      // failed and kept in the original language.
+      return sleepMs(1500).then(attempt);
+    });
+  }
+  function translateParagraph(paragraph, sourceLang, targetLang, names, job) {
+    var cacheId = translationCacheKey(paragraph, sourceLang, targetLang);
+    return store.getTranslation(cacheId).then(function (cached) {
+      if (cached && cached.text) {
+        return { text: cached.text, cached: true };
+      }
+      var protectedInfo = protectProperNames(paragraph, names);
+      var chunks = chunkForTranslation(protectedInfo.text, 450);
+      var translatedChunks = [];
+      var chain = Promise.resolve();
+      chunks.forEach(function (chunk) {
+        chain = chain.then(function () {
+          return translateChunk(chunk, sourceLang, targetLang, job)
+            .then(function (translated) {
+              translatedChunks.push(translated);
+            });
+        });
+      });
+      return chain.then(function () {
+        var restored = restoreProperNames(
+          translatedChunks.join(" "), protectedInfo.map);
+        return store.putTranslation({
+          id: cacheId, text: restored,
+          sourceLang: sourceLang, targetLang: targetLang,
+          createdAt: Date.now()
+        }).then(function () {
+          return { text: restored, cached: false };
+        });
+      });
+    });
+  }
+
+  els.translateCancelBtn.addEventListener("click", function () {
+    if (translationJob) translationJob.cancelled = true;
+    els.translateStatus.textContent =
+      "Đang hủy sau đoạn hiện tại… Các đoạn đã dịch vẫn nằm trong bộ nhớ đệm.";
+  });
+
+  els.translateBtn.addEventListener("click", function () {
+    if (!current || translationJob) return;
+    saveTranslateSettings();
+    var original = current;
+    var sourceLang = els.translateSourceSelect.value === "auto"
+      ? detectLanguage(original.text) : els.translateSourceSelect.value;
+    var targetLang = els.translateTargetSelect.value || "vi";
+    if (sourceLang === targetLang) {
+      toast("Ngôn ngữ gốc và ngôn ngữ đích đang giống nhau.");
+      return;
+    }
+    var blocks = getRawBlocks(original.text);
+    var paraStart = 0, paraEnd = blocks.length - 1;
+    var scopeLabel = "toàn bộ phần/cuốn đang mở";
+    if (els.translateScopeSelect.value === "chapter" && structure) {
+      var sec = structure.sections[sectionIndexForSentence(structure, idx)];
+      if (sec) {
+        paraStart = sec.paraStart;
+        paraEnd = sec.paraEnd;
+        scopeLabel = "chương/mục “" + sec.title + "”";
+      }
+    }
+    var scopeBlocks = blocks.slice(paraStart, paraEnd + 1);
+    var conventions = JSON.parse(JSON.stringify(
+      original.pronounConventions || []));
+    var names = properNameCandidates(scopeBlocks.join("\n\n"), personalDict);
+    conventions.forEach(function (conv) {
+      if (conv.character) names.push(conv.character);
+      if (conv.addressee) names.push(conv.addressee);
+    });
+    names = Array.from(new Set(names));
+    var job = { cancelled: false };
+    translationJob = job;
+    els.translateBtn.disabled = true;
+    els.translateCancelBtn.classList.remove("hidden");
+    els.translateProgress.classList.remove("hidden");
+    els.translateProgress.value = 0;
+    els.translateStatus.textContent = "Đang dịch " + scopeLabel +
+      " (" + scopeBlocks.length + " đoạn) " + sourceLang + " → " +
+      targetLang + ". Chỉ các đoạn này được gửi tới dịch vụ dịch.";
+    var translatedBlocks = [];
+    var paragraphMap = [];
+    var failed = 0, cachedCount = 0;
+    var chain = Promise.resolve();
+    scopeBlocks.forEach(function (paragraph, i) {
+      chain = chain.then(function () {
+        if (job.cancelled) throw new Error("cancelled");
+        els.translateProgress.value =
+          Math.round((i / Math.max(scopeBlocks.length, 1)) * 100);
+        els.translateStatus.textContent = "Đang dịch đoạn " + (i + 1) +
+          "/" + scopeBlocks.length + " của " + scopeLabel + "…";
+        return translateParagraph(paragraph, sourceLang, targetLang, names, job)
+          .then(function (result) {
+            if (result.cached) cachedCount++;
+            var applied = applyPronounConventions(result.text, conventions);
+            translatedBlocks.push(applied.text);
+            paragraphMap.push({
+              originalPara: paraStart + i, translatedPara: i,
+              status: "translated"
+            });
+          })
+          .catch(function (err) {
+            if (job.cancelled || (err && err.message === "cancelled")) throw err;
+            failed++;
+            translatedBlocks.push(
+              "[Chưa dịch được — giữ nguyên văn] " + paragraph);
+            paragraphMap.push({
+              originalPara: paraStart + i, translatedPara: i,
+              status: "failed"
+            });
+          });
+      });
+    });
+    chain.then(function () {
+      if (job.cancelled) throw new Error("cancelled");
+      els.translateProgress.value = 100;
+      var baseTitle = original.splitTitle || original.title || "Không tên";
+      var title = translatedBookTitle(baseTitle, targetLang) +
+        (els.translateScopeSelect.value === "chapter"
+          ? " — " + scopeLabel : "") +
+        (original.splitCount > 1
+          ? " (Phần " + original.splitIndex + "/" + original.splitCount + ")"
+          : "");
+      return importTextAsBooks({
+        title: title,
+        text: translatedBlocks.join("\n\n"),
+        settingsFrom: original,
+        pronounConventions: conventions,
+        translationMeta: {
+          originalBookId: original.id,
+          originalTitle: original.title,
+          sourceLang: sourceLang, targetLang: targetLang,
+          scope: els.translateScopeSelect.value,
+          paragraphMap: paragraphMap,
+          handEditedParas: [],
+          failedCount: failed,
+          createdAt: Date.now()
+        }
+      });
+    }).then(function () {
+      els.translateStatus.textContent = "Đã dịch xong " + scopeLabel +
+        ". " + cachedCount + " đoạn lấy từ bộ nhớ đệm" +
+        (failed ? "; " + failed + " đoạn lỗi đã giữ nguyên văn và đánh dấu." : ".") +
+        " Bản gốc không bị đụng tới.";
+      toast("Bản dịch đã lưu thành cuốn riêng.");
+    }).catch(function (err) {
+      if (job.cancelled || (err && err.message === "cancelled")) {
+        els.translateStatus.textContent =
+          "Đã hủy dịch. Chưa tạo bản dịch mới; các đoạn đã dịch xong vẫn ở trong bộ nhớ đệm để lần sau không dịch lại. Bản gốc nguyên vẹn.";
+      } else {
+        els.translateStatus.textContent =
+          "Dịch vụ dịch không phản hồi hoặc đã hết hạn mức miễn phí. " +
+          "Hãy thử lại sau, dịch từng chương nhỏ hơn, hoặc cấu hình máy chủ LibreTranslate của bạn. Bản gốc nguyên vẹn.";
+      }
+    }).then(function () {
+      translationJob = null;
+      els.translateBtn.disabled = false;
+      els.translateCancelBtn.classList.add("hidden");
+      els.translateProgress.classList.add("hidden");
+    });
+  });
+
+  // ----- Pronoun conventions UI -----
+  var editingPronounId = "";
+  function renderPronounList() {
+    if (!els.pronounList) return;
+    els.pronounList.innerHTML = "";
+    var conventions = current ? (current.pronounConventions || []) : [];
+    if (!conventions.length) {
+      var p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "Chưa có quy ước xưng hô nào cho cuốn này.";
+      els.pronounList.appendChild(p);
+      return;
+    }
+    conventions.forEach(function (conv) {
+      var row = document.createElement("div");
+      row.className = "bookmark-item";
+      var txt = document.createElement("div");
+      txt.className = "bookmark-text";
+      txt.textContent =
+        (conv.character || "Người nói") +
+        (conv.self ? " xưng “" + conv.self + "”" : "") +
+        (conv.addressee || conv.address
+          ? ", gọi " + (conv.addressee || "người đối thoại") +
+            " là “" + (conv.address || "") + "”" : "") +
+        (conv.narrator ? ", ngôi kể “" + conv.narrator + "”" : "") +
+        (conv.note ? " — " + conv.note : "");
+      var edit = document.createElement("button");
+      edit.type = "button"; edit.textContent = "Sửa";
+      edit.addEventListener("click", function () {
+        editingPronounId = conv.id;
+        els.pronounCharacter.value = conv.character || "";
+        els.pronounSelf.value = conv.self || "";
+        els.pronounAddressee.value = conv.addressee || "";
+        els.pronounAddress.value = conv.address || "";
+        els.pronounNarrator.value = conv.narrator || "";
+        els.pronounNote.value = conv.note || "";
+      });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "danger"; del.textContent = "Xóa";
+      del.addEventListener("click", function () {
+        current.pronounConventions = (current.pronounConventions || [])
+          .filter(function (c) { return c.id !== conv.id; });
+        store.saveBook(current).then(renderPronounList);
+      });
+      row.appendChild(txt); row.appendChild(edit); row.appendChild(del);
+      els.pronounList.appendChild(row);
+    });
+  }
+  els.pronounAddBtn.addEventListener("click", function () {
+    if (!current) return;
+    var conv = {
+      id: editingPronounId || newId(),
+      character: els.pronounCharacter.value.trim(),
+      self: els.pronounSelf.value.trim(),
+      addressee: els.pronounAddressee.value.trim(),
+      address: els.pronounAddress.value.trim(),
+      narrator: els.pronounNarrator.value.trim(),
+      note: els.pronounNote.value.trim()
+    };
+    if (!conv.character && !conv.narrator) {
+      toast("Hãy nhập nhân vật hoặc ngôi kể cho quy ước.");
+      return;
+    }
+    current.pronounConventions = current.pronounConventions || [];
+    var existing = current.pronounConventions.findIndex(function (c) {
+      return c.id === conv.id;
+    });
+    if (existing >= 0) current.pronounConventions[existing] = conv;
+    else current.pronounConventions.push(conv);
+    editingPronounId = "";
+    ["pronounCharacter","pronounSelf","pronounAddressee","pronounAddress",
+     "pronounNarrator","pronounNote"].forEach(function (id) {
+      els[id].value = "";
+    });
+    var linked = current.translationMeta ? linkedOriginalBook()
+      : linkedTranslationBook();
+    if (linked) {
+      linked.pronounConventions = JSON.parse(JSON.stringify(
+        current.pronounConventions));
+      store.saveBook(linked);
+    }
+    store.saveBook(current).then(function () {
+      renderPronounList();
+      els.pronounStatus.textContent =
+        "Đã lưu quy ước cho cuốn này; sẽ áp dụng khi dịch chương mới.";
+    });
+  });
+  els.pronounApplyBtn.addEventListener("click", function () {
+    if (!current || !current.translationMeta) {
+      toast("Chỉ áp lại quy ước trên cuốn bản dịch.");
+      return;
+    }
+    var conventions = current.pronounConventions || [];
+    if (!conventions.length) {
+      toast("Chưa có quy ước xưng hô nào.");
+      return;
+    }
+    var blocks = getRawBlocks(current.text);
+    var totalChanges = 0, changedParas = [];
+    var nextBlocks = blocks.map(function (block, i) {
+      var applied = applyPronounConventions(block, conventions);
+      if (applied.changes) {
+        totalChanges += applied.changes;
+        changedParas.push(i);
+      }
+      return applied.text;
+    });
+    els.pronounStatus.textContent = "Xem trước: sẽ thay " + totalChanges +
+      " chỗ trong " + changedParas.length + " đoạn.";
+    if (!totalChanges) return;
+    if (!confirm("Áp quy ước xưng hô vào bản dịch? Sẽ thay " +
+        totalChanges + " chỗ trong " + changedParas.length +
+        " đoạn. Bản gốc không bị sửa.")) return;
+    current.text = nextBlocks.join("\n\n");
+    current.charCount = current.text.length;
+    current.wordCount = countWords(current.text);
+    current.translationMeta.handEditedParas = Array.from(new Set(
+      (current.translationMeta.handEditedParas || []).concat(changedParas)));
+    var para = currentParagraphIndex();
+    store.saveBook(current).then(function () {
+      openBook(current.id, false);
+      jumpTo(paragraphStartSentence(para), false);
+      els.pronounStatus.textContent = "Đã áp quy ước: thay " +
+        totalChanges + " chỗ trong " + changedParas.length + " đoạn.";
+    });
+  });
+
+  // ----- Basic translation editing -----
+  var editingPara = -1;
+  els.editParagraphBtn.addEventListener("click", function () {
+    if (!current || !current.translationMeta) {
+      toast("Chỉ sửa được trên cuốn bản dịch; bản gốc không bị sửa.");
+      return;
+    }
+    editingPara = currentParagraphIndex();
+    els.editParagraphText.value =
+      getRawBlocks(current.text)[editingPara] || "";
+    els.editParagraphBox.classList.remove("hidden");
+    els.editParagraphText.focus();
+  });
+  els.cancelParagraphBtn.addEventListener("click", function () {
+    editingPara = -1;
+    els.editParagraphBox.classList.add("hidden");
+  });
+  els.saveParagraphBtn.addEventListener("click", function () {
+    if (!current || !current.translationMeta || editingPara < 0) return;
+    var para = editingPara;
+    current.text = replaceParagraphText(
+      current.text, para, els.editParagraphText.value);
+    current.charCount = current.text.length;
+    current.wordCount = countWords(current.text);
+    current.translationMeta.handEditedParas = Array.from(new Set(
+      (current.translationMeta.handEditedParas || []).concat([para])));
+    editingPara = -1;
+    els.editParagraphBox.classList.add("hidden");
+    store.saveBook(current).then(function () {
+      openBook(current.id, false);
+      jumpTo(paragraphStartSentence(para), true);
+      toast("Đã lưu đoạn sửa tay và phát lại đoạn này.");
+    });
+  });
+  els.replayParagraphBtn.addEventListener("click", function () {
+    jumpTo(paragraphStartSentence(currentParagraphIndex()), true);
+  });
+  els.findReplacePreviewBtn.addEventListener("click", function () {
+    if (!current) return;
+    var find = els.findText.value;
+    var result = countFindReplace(current.text, find);
+    els.findReplaceStatus.textContent = find
+      ? "Xem trước: “" + find + "” xuất hiện " + result.occurrences +
+        " lần trong " + result.paragraphs + " đoạn."
+      : "Hãy nhập chữ cần tìm.";
+  });
+  els.findReplaceApplyBtn.addEventListener("click", function () {
+    if (!current || !current.translationMeta) {
+      toast("Chỉ tìm-thay trên cuốn bản dịch; bản gốc không bị sửa.");
+      return;
+    }
+    var find = els.findText.value;
+    var replacement = els.replaceText.value;
+    var preview = countFindReplace(current.text, find);
+    els.findReplaceStatus.textContent = "Xem trước: “" + find +
+      "” xuất hiện " + preview.occurrences + " lần trong " +
+      preview.paragraphs + " đoạn.";
+    if (!find || !preview.occurrences) return;
+    if (!confirm("Thay " + preview.occurrences + " chỗ “" + find +
+        "” thành “" + replacement + "” trong bản dịch?")) return;
+    var result = replaceInParagraphs(current.text, find, replacement);
+    current.text = result.text;
+    current.charCount = current.text.length;
+    current.wordCount = countWords(current.text);
+    current.translationMeta.handEditedParas = Array.from(new Set(
+      (current.translationMeta.handEditedParas || [])
+        .concat(result.changedParas)));
+    var para = currentParagraphIndex();
+    store.saveBook(current).then(function () {
+      openBook(current.id, false);
+      jumpTo(paragraphStartSentence(para), false);
+      els.findReplaceStatus.textContent = "Đã thay " +
+        preview.occurrences + " chỗ trong " + preview.paragraphs +
+        " đoạn; các đoạn đó được đánh dấu sửa tay.";
+    });
+  });
+
 
   // ---------- Export / import ----------
   els.exportBtn.addEventListener("click", function () {
