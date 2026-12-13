@@ -255,7 +255,12 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
       <option value="off">Tắt — đọc nguyên văn bằng một giọng</option>
     </select>
     <p class="note">Phiên âm chỉ áp dụng vào chuỗi đọc, chữ hiển thị vẫn nguyên văn 100%.</p>
-    <label for="enVoiceSelect">Giọng tiếng Anh (cho chế độ chuyển giọng bản ngữ)</label>
+    <label class="checkline">
+      <input type="checkbox" id="nativeUnitsToggle" checked>
+      <span>Tiêu đề/cụm/câu ngoại ngữ đọc giọng bản ngữ</span>
+    </label>
+    <p class="note">Áp dụng trong chế độ phiên âm giọng Việt: thuật ngữ đơn lẻ (AI, LLM, TikTok) vẫn đọc phiên âm bằng giọng Việt, nhưng khi ngôn ngữ khác tạo thành một tiêu đề, cụm từ hay câu hoàn chỉnh — ví dụ “The Friends”, “Les Misérables”, “the future of work”, “I'm not a robot.” — phần đó sẽ chuyển sang giọng của ngôn ngữ đó và đọc nguyên văn. Nếu thiết bị thiếu giọng bản ngữ tương ứng, ứng dụng sẽ quay về phiên âm giọng Việt thay vì đọc sai giọng; tình trạng giọng Anh/Pháp/Trung trên máy được báo ngay dưới đây.</p>
+    <label for="enVoiceSelect">Giọng tiếng Anh (cho tiêu đề/cụm/câu bản ngữ)</label>
     <select id="enVoiceSelect"></select>
     <p class="note" id="enVoiceHint"></p>
 
@@ -668,7 +673,7 @@ function hasViMarks(w) {
   return /[ăâđêôơưĂÂĐÊÔƠƯ]/.test(w) ||
     /[ảãạằắẳẵặầấẩẫậẻẽẹềếểễệỉĩịỏõọồốổỗộờớởỡợủũụừứửữựỳýỷỹỵẢÃẠẰẮẲẴẶẦẤẨẪẬẺẼẸỀẾỂỄỆỈĨỊỎÕỌỒỐỔỖỘỜỚỞỠỢỦŨỤỪỨỬỮỰỲÝỶỸỴ]/.test(w);
 }
-function hasFrMarks(w) { return /[àçèëîïùûüÿœæÀÇÈËÎÏÙÛÜŸŒÆ]/.test(w); }
+function hasFrMarks(w) { return /[àçèéëîïùûüÿœæÀÇÈÉËÎÏÙÛÜŸŒÆ]/.test(w); }
 function isRomanNumeral(w) {
   return /^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(w) && w.length > 0;
 }
@@ -1717,6 +1722,360 @@ function speakStepOrdinal(text) {
     s.slice(m[0].length);
 }
 
+// ===== Complete foreign units read in their native voice =====
+// User rule: single foreign terms inside Vietnamese sentences stay on
+// the Vietnamese voice with respelling (AI -> ây ai), but when another
+// language forms a complete title, phrase, or sentence, that unit is
+// read verbatim by that language's voice. Detection is local and
+// conservative: unaccented Vietnamese must never flip to English.
+var EN_FUNCTION = wordSet(
+  "the a an of and or to in on at for with from by as is are was were be been being am do does did have has had will would can could shall should may might must not no yes if when while because but so than then there here this that these those it its he she they we you i me him her us them my your his their our who whom which what where why how all any some more most other into over under after before between through about against within without upon per via"
+);
+var FR_FUNCTION = wordSet(
+  "le la les un une des de du au aux et ou mais donc car ni que qui quoi dont où quand comment pourquoi combien est sont suis es sommes êtes ont avons avez dans sur sous chez entre vers depuis pendant avant après contre sans pour avec par en à ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs je tu il elle nous vous ils elles on ne pas plus très trop peu assez bien mal mieux moins autant comme aussi déjà encore toujours jamais souvent parfois merci bonjour bonsoir oui non être avoir faire aller venir voir savoir pouvoir vouloir devoir falloir tout toute tous toutes même autre autres chaque aucun aucune"
+);
+var TITLE_CONNECTORS = wordSet(
+  "the of and for in on at to from de la le les des du au aux et à en"
+);
+var VI_SURNAMES = wordSet(
+  "nguyen tran le pham hoang vu dang bui do ho ngo duong ly dinh trinh luong phan truong mai doan ta tang ha chau lam vo phung quach nghiem thai on to vien kieu lac au co ton that"
+);
+
+function nativeWordTokens(text) {
+  var tokens = [];
+  var re = /[\u4e00-\u9fff]+|[A-Za-zÀ-ỹ]+(?:['’\-][A-Za-zÀ-ỹ]+)*/g;
+  var m;
+  while ((m = re.exec(String(text || ""))) !== null) {
+    tokens.push({ text: m[0], start: m.index, end: m.index + m[0].length });
+  }
+  return tokens;
+}
+
+function isTitleWord(word) {
+  if (!word || /[\u4e00-\u9fff]/.test(word)) return false;
+  var first = word.charAt(0);
+  if (first !== first.toUpperCase() || first === first.toLowerCase()) return false;
+  // ALL-CAPS acronyms (AI, LLM) are terms, not title words.
+  if (word.length >= 2 && word === word.toUpperCase()) return false;
+  return true;
+}
+
+function isEnglishKnown(word) {
+  var lower = word.toLowerCase();
+  return !!(EN_FUNCTION[lower] || EN_TERMS[lower] || EN_BRANDS[lower] ||
+    /(?:n't|'m|'re|'ve|'ll|'d|'s)$/i.test(word) || looksEnglishWord(word) ||
+    (/[a-z][A-Z]/.test(word) && word.length >= 3));
+}
+
+function isFrenchKnown(word) {
+  var lower = word.toLowerCase();
+  return !!(FR_FUNCTION[lower] || FR_TERMS[lower] || hasFrMarks(word) ||
+    /(?:eau|eaux|ette|elle|ille|oir|oire|ais|ait|ant|ent|ez|ons)$/i.test(lower));
+}
+
+function hasVietnameseTone(word) {
+  return hasViMarks(word) ||
+    /[àáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i.test(word);
+}
+
+// Strong Vietnamese evidence inside a candidate unit. French function
+// words in the unit let accented words be French (Les Misérables);
+// without them, an accented word in a Vietnamese book is Vietnamese.
+function unitHasVietnamese(words, frFunctionCount) {
+  return words.some(function (w) {
+    if (/[\u4e00-\u9fff]/.test(w)) return false;
+    var lower = w.toLowerCase();
+    if (EN_FUNCTION[lower] || FR_FUNCTION[lower]) return false;
+    if (hasViMarks(w)) return true;
+    if (hasVietnameseTone(w) && frFunctionCount === 0) return true;
+    if (classifyWord(w, "vi") === "vi" && !isEnglishKnown(w) && !isFrenchKnown(w)) return true;
+    return false;
+  });
+}
+
+function foreignUnitLang(words) {
+  var enScore = 0, frScore = 0;
+  words.forEach(function (w) {
+    var lower = w.toLowerCase();
+    if (EN_FUNCTION[lower]) enScore += 3;
+    else if (isEnglishKnown(w)) enScore += 1.5;
+    if (FR_FUNCTION[lower]) frScore += 3;
+    else if (isFrenchKnown(w)) frScore += 1.5;
+    if (hasFrMarks(w)) frScore += 2;
+    if (/(?:n't|'m|'re|'ve|'ll|'d)$/i.test(w)) enScore += 3;
+  });
+  if (frScore > enScore && frScore >= 3) return "fr";
+  return "en";
+}
+
+// Decide whether a word sequence is a complete foreign unit.
+// context: {explicit, heading, standalone, title, phrase}
+function qualifyForeignUnit(words, context) {
+  context = context || {};
+  if (!words.length) return null;
+  var hanChars = words.join("").match(/[\u4e00-\u9fff]/g);
+  hanChars = hanChars ? hanChars.length : 0;
+  if (hanChars > 0) {
+    var totalChars = words.join("").replace(/\s/g, "").length;
+    if (hanChars / Math.max(totalChars, 1) >= 0.6 &&
+        (hanChars >= 4 || context.explicit || context.heading || context.standalone)) {
+      return { lang: "zh", kind: "sentence" };
+    }
+    return null;
+  }
+  if (words.length < 2) return null;
+  var enFn = 0, frFn = 0, known = 0, titleCount = 0, unknown = 0;
+  var knownTerms = 0;
+  words.forEach(function (w) {
+    var lower = w.toLowerCase();
+    var isAcronym = w.length >= 2 && w === w.toUpperCase();
+    if (!isAcronym && EN_FUNCTION[lower]) enFn++;
+    if (!isAcronym && FR_FUNCTION[lower]) frFn++;
+    if (isEnglishKnown(w) || isFrenchKnown(w)) known++;
+    else unknown++;
+    if (isTitleWord(w)) titleCount++;
+    if (PHONETIC_DICT[lower] || EN_TERMS[lower] || EN_BRANDS[lower]) knownTerms++;
+  });
+  if (unitHasVietnamese(words, frFn)) return null;
+  // Vietnamese personal names without accents stay Vietnamese.
+  if (VI_SURNAMES[words[0].toLowerCase()] &&
+      words.every(function (w) {
+        return VI_UNACCENTED[w.toLowerCase()] || isTitleWord(w);
+      }) && enFn + frFn === 0) return null;
+
+  var lang = foreignUnitLang(words);
+  var fn = enFn + frFn;
+  // Quoted / italic / heading / standalone title: two title words, or
+  // a function-word structure, is enough (The Friends, Les Misérables,
+  // Letters from Gretchin). A bare cluster of known terms (Machine
+  // Learning, Video TikTok) stays respelled unless explicitly titled.
+  if (context.explicit || context.heading || context.standalone) {
+    if (titleCount >= 2 && (context.explicit || context.heading || fn >= 1 || unknown >= 1)) {
+      return { lang: lang, kind: "title" };
+    }
+    if (words.length >= 3 && fn >= 1 && known >= 2) {
+      return { lang: lang, kind: "phrase" };
+    }
+    if (words.length >= 3 && known >= Math.ceil(words.length * 0.6)) {
+      return { lang: lang, kind: "sentence" };
+    }
+    return null;
+  }
+  if (context.title) {
+    if (titleCount < 2) return null;
+    // Bare known-term clusters (AI Studio, Machine Learning) stay on
+    // the Vietnamese voice; a title needs an article/connector or a
+    // proper-name word that is not a dictionary term.
+    if (fn === 0 && knownTerms >= words.length - 0 && unknown === 0) return null;
+    if (fn >= 1 || unknown >= 1) return { lang: lang, kind: "title" };
+    return null;
+  }
+  // Phrase / sentence inside Vietnamese prose: needs phrase structure
+  // (articles, prepositions, auxiliaries), not a bare term cluster.
+  if (words.length >= 3 && fn >= 1 && known >= 2 &&
+      unknown <= Math.ceil(words.length / 2)) {
+    var first = words[0], last = words[words.length - 1];
+    var edgeOk = function (w) {
+      return isEnglishKnown(w) || isFrenchKnown(w) || isTitleWord(w);
+    };
+    var lastOk = edgeOk(last) ||
+      (words.length >= 5 && known >= words.length - 1);
+    if (edgeOk(first) && lastOk) {
+      return { lang: lang, kind: words.length >= 5 ? "sentence" : "phrase" };
+    }
+  }
+  return null;
+}
+
+function personalDictBlocksUnit(spanText, words, personalDict) {
+  var personal = personalDict || {};
+  var phrase = spanText.trim().toLowerCase().replace(/\s+/g, " ");
+  if (Object.prototype.hasOwnProperty.call(personal, phrase)) return true;
+  var contained = Object.keys(personal).some(function (k) {
+    return /\s/.test(k.trim()) &&
+      (" " + phrase + " ").indexOf(" " + k.trim().toLowerCase() + " ") !== -1;
+  });
+  if (contained) return true;
+  return words.some(function (w) {
+    return Object.prototype.hasOwnProperty.call(personal, w.toLowerCase());
+  });
+}
+
+// Find complete foreign units in one sentence. Returns candidate spans
+// [{start, end, lang, kind, priority}] with character offsets.
+function findNativeUnits(text, opts, personalDict) {
+  opts = opts || {};
+  var src = String(text == null ? "" : text);
+  var candidates = [];
+  var addCandidate = function (start, end, words, context, priority) {
+    var q = qualifyForeignUnit(words, context);
+    if (!q) return false;
+    var spanText = src.slice(start, end);
+    if (personalDictBlocksUnit(spanText, words, personalDict)) return false;
+    candidates.push({ start: start, end: end, lang: q.lang,
+                      kind: q.kind, priority: priority });
+    return true;
+  };
+
+  // Whole sentence is itself a foreign title/phrase/sentence.
+  var trimmed = src.trim();
+  var wholeStart = src.indexOf(trimmed);
+  var wholeCore = trimmed.replace(/^#{1,6}\s+/, "")
+    .replace(/^(\*\*|__|\*|_)([\s\S]+)\1$/, "$2").trim();
+  var wholeWords = nativeWordTokens(wholeCore).map(function (t) { return t.text; });
+  if (wholeWords.length >= 2 &&
+      addCandidate(wholeStart, wholeStart + trimmed.length, wholeWords,
+        { standalone: true, heading: !!opts.heading }, 4)) {
+    return candidates;
+  }
+  if (opts.heading && wholeWords.length >= 2 &&
+      addCandidate(wholeStart, wholeStart + trimmed.length, wholeWords,
+        { heading: true }, 4)) {
+    return candidates;
+  }
+
+  // Explicitly marked units: quotes and markdown emphasis.
+  var explicitRes = [
+    /“([^”]{2,160})”/g, /«([^»]{2,160})»/g, /"([^"]{2,160})"/g,
+    /(\*\*|__)([^*_]{2,160}?)\1/g, /(^|[^\w*])\*([^*\n]{2,160}?)\*/g,
+    /(^|[^\w_])_([^_\n]{2,160}?)_/g
+  ];
+  explicitRes.forEach(function (re) {
+    var m;
+    while ((m = re.exec(src)) !== null) {
+      var content = m[m.length - 1];
+      var start = m.index + m[0].indexOf(content);
+      var words = nativeWordTokens(content).map(function (t) { return t.text; });
+      addCandidate(start, start + content.length, words, { explicit: true }, 3);
+    }
+  });
+
+  var tokens = nativeWordTokens(src);
+  var gapIsSpaces = function (a, b) {
+    return /^\s+$/.test(src.slice(tokens[a].end, tokens[b].start));
+  };
+
+  // Title-Case sequences (allow lowercase connectors inside). A new
+  // title starts at an article: in "Series The Friends", the title is
+  // "The Friends" and "Series" stays Vietnamese-respelled.
+  var i = 0;
+  while (i < tokens.length) {
+    if (!isTitleWord(tokens[i].text)) { i++; continue; }
+    var seq = [i];
+    var j = i;
+    while (j + 1 < tokens.length && gapIsSpaces(j, j + 1)) {
+      var next = tokens[j + 1].text;
+      var nextLower = next.toLowerCase();
+      if (isTitleWord(next)) {
+        if ((nextLower === "the" || nextLower === "les" ||
+             nextLower === "le" || nextLower === "la") && seq.length >= 1 &&
+            seq.some(function (k) { return isTitleWord(tokens[k].text); })) {
+          break; // article begins a new title
+        }
+        seq.push(j + 1); j++;
+      } else if (TITLE_CONNECTORS[nextLower] && j + 2 < tokens.length &&
+                 gapIsSpaces(j + 1, j + 2) && isTitleWord(tokens[j + 2].text)) {
+        seq.push(j + 1, j + 2); j += 2;
+      } else break;
+    }
+    if (seq.length >= 2) {
+      var words = seq.map(function (k) { return tokens[k].text; });
+      addCandidate(tokens[seq[0]].start, tokens[seq[seq.length - 1]].end,
+        words, { title: true }, 2);
+    }
+    i = Math.max(j + 1, i + 1);
+  }
+
+  // Phrase / sentence windows with function-word structure.
+  for (var a = 0; a < tokens.length; a++) {
+    if (/[\u4e00-\u9fff]/.test(tokens[a].text)) continue;
+    for (var b = a + 2; b < Math.min(tokens.length, a + 14); b++) {
+      var contiguous = true;
+      for (var k = a; k < b; k++) {
+        if (!gapIsSpaces(k, k + 1)) { contiguous = false; break; }
+      }
+      if (!contiguous) break;
+      var winWords = tokens.slice(a, b + 1).map(function (t) { return t.text; });
+      addCandidate(tokens[a].start, tokens[b].end, winWords, { phrase: true }, 1);
+    }
+  }
+
+  // Continuous Han phrases/sentences.
+  tokens.forEach(function (t) {
+    if (!/[\u4e00-\u9fff]/.test(t.text)) return;
+    var end = t.end;
+    if (/[。！？]/.test(src.charAt(end))) end++;
+    addCandidate(t.start, end, [t.text], { phrase: true }, 1);
+  });
+
+  // Include terminal punctuation in sentence/phrase units.
+  candidates.forEach(function (c) {
+    if ((c.kind === "sentence" || c.kind === "phrase") &&
+        /[.!?…。！？]/.test(src.charAt(c.end))) c.end++;
+  });
+
+  // Resolve overlaps: explicit/whole first, then title, then phrase;
+  // longer spans win within a priority.
+  candidates.sort(function (x, y) {
+    return y.priority - x.priority || (y.end - y.start) - (x.end - x.start) ||
+      x.start - y.start;
+  });
+  var chosen = [];
+  candidates.forEach(function (c) {
+    var overlaps = chosen.some(function (o) {
+      return c.start < o.end && o.start < c.end;
+    });
+    if (!overlaps) chosen.push(c);
+  });
+  return chosen.sort(function (x, y) { return x.start - y.start; });
+}
+
+// Split a Vietnamese sentence into [{text, lang, nativeUnit?}] where
+// complete foreign units keep their own language and everything else
+// stays Vietnamese. Punctuation-only scraps (quotes, markdown marks)
+// attach to the neighbouring native unit instead of being read alone.
+function splitNativeUnits(text, opts, personalDict) {
+  var src = String(text == null ? "" : text);
+  var units = findNativeUnits(src, opts, personalDict);
+  if (!units.length) return [{ text: src, lang: "vi" }];
+  var segments = [];
+  var pos = 0;
+  units.forEach(function (u) {
+    if (u.start > pos) segments.push({ text: src.slice(pos, u.start), lang: "vi" });
+    segments.push({ text: src.slice(u.start, u.end), lang: u.lang,
+                    nativeUnit: true, kind: u.kind });
+    pos = u.end;
+  });
+  if (pos < src.length) segments.push({ text: src.slice(pos), lang: "vi" });
+  var out = [];
+  segments.forEach(function (seg) {
+    var hasWords = /[A-Za-zÀ-ỹ\u4e00-\u9fff0-9]/.test(seg.text);
+    if (seg.lang === "vi" && !hasWords) {
+      if (out.length && out[out.length - 1].nativeUnit) {
+        out[out.length - 1].text += seg.text;
+      } else {
+        seg.pendingPunct = true;
+        out.push(seg);
+      }
+      return;
+    }
+    if (seg.nativeUnit && out.length && out[out.length - 1].pendingPunct) {
+      seg.text = out.pop().text + seg.text;
+    }
+    out.push(seg);
+  });
+  return out.filter(function (seg) { return !seg.pendingPunct; });
+}
+
+function cleanNativeUnitText(text) {
+  return String(text == null ? "" : text)
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/(\*\*|__|\*|_)([^*_]+)\1/g, "$2")
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 // Prepare what will actually be spoken for one sentence.
 // mode: "phonetic" (default) | "native" | "off".
 // prosody: "light" (default in UI) | "medium" | "off". Turning prosody
@@ -1725,7 +2084,12 @@ function speakStepOrdinal(text) {
 // normalize: speech-text normalization (default ON) runs first, before
 // term respelling; the genre profile then controls contour/pauses.
 // genreOption: genre key string, or {genre, verseLine, listItem,
-// listOrdinal, ordinalExplicit, listItemEnd, heading} from splitText.
+// listOrdinal, ordinalExplicit, listItemEnd, heading, nativeUnits,
+// availableLangs} from splitText. In phonetic mode, complete foreign
+// titles/phrases/sentences switch to their native voice (nativeUnits,
+// default ON); single terms stay respelled on the Vietnamese voice.
+// When availableLangs is an array without that language (device has
+// no such voice), the unit falls back to Vietnamese respelling.
 // Returns [{text, lang, rateFactor, pitchOffset, pauseAfterMs,
 // endPauseMs, paraPauseMs, genre}] runs; display text is never touched.
 function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normalize, genreOption) {
@@ -1741,28 +2105,66 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
   // the table of contents either way.
   if (opts.sceneBreak || isSceneBreakText(text)) return [];
   if (opts.heading && opts.readHeadings === false) return [];
-  if (normalize !== false) text = normalizeSpeechText(text, mainLang);
-  if (prosodyOn && genre === "guide") text = speakStepOrdinal(text);
+  var originalText = text;
   var base;
-  if (mode === "native") base = splitLanguageRuns(text, mainLang);
-  else if (mode === "off" || mainLang !== "vi") base = [{ text: text, lang: mainLang }];
-  else base = [{ text: applyPhonetics(text, personalDict), lang: "vi" }];
+  if (mode === "phonetic" && mainLang === "vi" && opts.nativeUnits !== false) {
+    // Segment BEFORE normalization so quotes/italics/title case still
+    // mark complete foreign units. Vietnamese segments then get the
+    // usual normalization + respelling; native units stay verbatim.
+    var guideOrdinalDone = false;
+    base = splitNativeUnits(originalText, opts, personalDict).map(function (seg) {
+      if (seg.lang !== "vi") {
+        if (Array.isArray(opts.availableLangs) &&
+            opts.availableLangs.indexOf(seg.lang) === -1) {
+          // No native voice on this device: fall back to Vietnamese
+          // respelling rather than silently misreading the unit.
+          var fb = seg.text;
+          if (normalize !== false) fb = normalizeSpeechText(fb, "vi");
+          return { text: applyPhonetics(fb, personalDict), lang: "vi",
+                   nativeUnit: true, fallback: true };
+        }
+        return { text: cleanNativeUnitText(seg.text), lang: seg.lang,
+                 nativeUnit: true };
+      }
+      var viText = seg.text;
+      if (normalize !== false) viText = normalizeSpeechText(viText, "vi");
+      if (prosodyOn && genre === "guide" && !guideOrdinalDone && viText.trim()) {
+        viText = speakStepOrdinal(viText);
+        guideOrdinalDone = true;
+      }
+      return { text: applyPhonetics(viText, personalDict), lang: "vi" };
+    }).filter(function (r) { return r.text && r.text.trim(); });
+    text = originalText;
+  } else {
+    if (normalize !== false) text = normalizeSpeechText(text, mainLang);
+    if (prosodyOn && genre === "guide") text = speakStepOrdinal(text);
+    if (mode === "native") base = splitLanguageRuns(text, mainLang);
+    else if (mode === "off" || mainLang !== "vi") base = [{ text: text, lang: mainLang }];
+    else base = [{ text: applyPhonetics(text, personalDict), lang: "vi" }];
+  }
+  // Short breath around every voice switch, even with prosody off.
+  var switchPause = Math.round(Math.max(90, Math.min(220,
+    140 * profile.pauseScale)));
   if (!prosodyOn) {
-    return base.map(function (r) {
+    return base.map(function (r, ri) {
+      var next = base[ri + 1];
       return { text: r.text, lang: r.lang, rateFactor: 1, pitchOffset: 0,
-               pauseAfterMs: 0, endPauseMs: 0, paraPauseMs: 0, genre: genre };
+               pauseAfterMs: next && next.lang !== r.lang ? switchPause : 0,
+               endPauseMs: 0, paraPauseMs: 0, genre: genre,
+               nativeUnit: !!r.nativeUnit };
     });
   }
   var type = sentenceType(text);
   var pauseBoost = prosody === "medium" ? 1.15 : 1;
   // Expand Vietnamese runs into clauses; foreign native-voice runs
-  // already carry their own intonation, keep their pitch flat but let
-  // the genre profile set their overall rate.
+  // already carry their own intonation, so only the genre profile's
+  // rate/pitch base bends them, never the Vietnamese clause contour.
   var expanded = [];
   base.forEach(function (r) {
     if (r.lang === "vi") {
       splitClauses(r.text).forEach(function (c) {
-        expanded.push({ text: c, lang: "vi", clause: true });
+        expanded.push({ text: c, lang: "vi", clause: true,
+                        nativeUnit: !!r.nativeUnit });
       });
     } else {
       expanded.push({ text: r.text, lang: r.lang, clause: false });
@@ -1772,9 +2174,15 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
   var viIdx = 0;
   var runs = expanded.map(function (r) {
     if (!r.clause) {
+      var fRate = profile.rate;
+      if (opts.heading) {
+        fRate *= (opts.headingKind === "chapter" || opts.headingKind === "part") ? 0.92 : 0.95;
+      }
+      var fPitch = profile.pitchBase * profile.amp + (opts.heading ? 0.03 : 0);
       return { text: r.text, lang: r.lang,
-               rateFactor: Math.max(0.82, Math.min(1.15, profile.rate)),
-               pitchOffset: 0, pauseAfterMs: 0, genre: genre };
+               rateFactor: Math.max(0.82, Math.min(1.15, fRate)),
+               pitchOffset: Math.max(-0.12, Math.min(0.12, fPitch)),
+               pauseAfterMs: 0, genre: genre, nativeUnit: true };
     }
     var c = clauseContour(r.text, viIdx, viClauses.length, type, prosody);
     viIdx++;
@@ -1797,7 +2205,8 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
       pause = Math.max(pause, Math.round(360 * pauseBoost));
     }
     return { text: r.text, lang: r.lang, rateFactor: rate,
-             pitchOffset: pitch, pauseAfterMs: pause, genre: genre };
+             pitchOffset: pitch, pauseAfterMs: pause, genre: genre,
+             nativeUnit: !!r.nativeUnit };
   });
   // Sentence-level breath: verse line ends, guide items, headings and
   // long academic sentences rest longer; paragraph ends rest longest.
@@ -1827,6 +2236,12 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
     endPause = Math.max(endPause, profile.sectionPause);
   } else if (opts.endBoundary === "paragraph") {
     endPause = Math.max(endPause, profile.paraPause);
+  }
+  for (var si = 0; si < runs.length - 1; si++) {
+    if (runs[si].lang !== runs[si + 1].lang) {
+      runs[si].pauseAfterMs = Math.max(runs[si].pauseAfterMs || 0,
+        Math.round(switchPause * pauseBoost));
+    }
   }
   if (runs.length) {
     runs[runs.length - 1].endPauseMs = Math.round(endPause * pauseBoost);
@@ -1940,7 +2355,7 @@ function newId() {
    "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
    "readerTitle","stats","genreChip","tocBtn","structurePanel","structureSummary","structureList","modeFull","modeBig","textView","bigView","bigSentence",
    "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
-   "mixedModeSelect","enVoiceSelect","enVoiceHint","prosodySelect","genreSelect","genreHint","readHeadingsToggle","normalizeToggle","phoneticTerm",
+   "mixedModeSelect","nativeUnitsToggle","enVoiceSelect","enVoiceHint","prosodySelect","genreSelect","genreHint","readHeadingsToggle","normalizeToggle","phoneticTerm",
    "phoneticReading","phoneticAddBtn","phoneticList",
    "speedRange","speedValue","pitchRange","pitchValue","sleepSelect","sleepStatus",
    "wakeLockToggle","player","seek","progressPct","progressPos","prevParaBtn",
@@ -2099,6 +2514,7 @@ function newId() {
     els.speedRange.value = book.speed || 1;
     els.pitchRange.value = book.pitch || 1;
     els.mixedModeSelect.value = book.mixedMode || "phonetic";
+    els.nativeUnitsToggle.checked = book.nativeUnits !== false;
     els.prosodySelect.value = book.prosodyLevel || "light";
     els.genreSelect.value = (book.genreOverride && GENRE_PROFILES[book.genreOverride])
       ? book.genreOverride : "auto";
@@ -2332,9 +2748,19 @@ function newId() {
       });
     els.enVoiceSelect.value = enSelected;
     if (els.enVoiceSelect.value !== enSelected) els.enVoiceSelect.value = "";
-    var hasEn = voices.some(function (v) { return /^en\b/i.test(v.lang || ""); });
-    els.enVoiceHint.textContent = hasEn ? "" :
-      "Thiết bị chưa có giọng tiếng Anh — ở chế độ chuyển giọng bản ngữ, cụm tiếng Anh vẫn được gắn nhãn en-US để trình duyệt tự chọn giọng gần nhất; chế độ phiên âm giọng Việt không bị ảnh hưởng.";
+    var hasLang = function (code) {
+      return voices.some(function (v) {
+        return (v.lang || "").toLowerCase().indexOf(code) === 0;
+      });
+    };
+    var missing = [];
+    if (!hasLang("en")) missing.push("tiếng Anh");
+    if (!hasLang("fr")) missing.push("tiếng Pháp");
+    if (!hasLang("zh")) missing.push("tiếng Trung");
+    els.enVoiceHint.textContent = !voices.length ? "" : missing.length ?
+      "Thiết bị chưa có giọng " + missing.join(", ") +
+      " — tiêu đề/cụm/câu hoàn chỉnh bằng ngôn ngữ đó sẽ quay về phiên âm giọng Việt thay vì đọc sai giọng. Hãy tải thêm giọng trong cài đặt hệ điều hành nếu muốn nghe giọng bản ngữ." :
+      "Thiết bị đã có giọng Anh, Pháp và Trung cho tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh.";
     updateVoiceHint();
   }
 
@@ -2384,7 +2810,10 @@ function newId() {
     var lang = detectLanguage(current.text);
     var voice = pickVoice();
     var mode = current.mixedMode || "phonetic";
-    var modeText = mode === "phonetic" ? " Thuật ngữ ngoại ngữ sẽ đọc phiên âm bằng giọng Việt (AI → ây ai)." :
+    var modeText = mode === "phonetic" ?
+      (current.nativeUnits === false
+        ? " Thuật ngữ ngoại ngữ sẽ đọc phiên âm bằng giọng Việt (AI → ây ai)."
+        : " Thuật ngữ đơn lẻ đọc phiên âm giọng Việt (AI → ây ai); tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh chuyển giọng bản ngữ.") :
       mode === "native" ? " Cụm ngoại ngữ sẽ chuyển sang giọng bản ngữ." :
       " Đang tắt xử lý thuật ngữ ngoại ngữ.";
     els.voiceHint.textContent = "Văn bản có vẻ là " + langName(lang) + "." +
@@ -2434,6 +2863,11 @@ function newId() {
         heading: !!sent.heading,
         headingKind: sent.heading ? headingInfo(sent.text).kind : null,
         readHeadings: current.readHeadings !== false,
+        nativeUnits: current.nativeUnits !== false,
+        availableLangs: voices.length ? Array.from(new Set(voices.map(
+          function (v) {
+            return (v.lang || "").toLowerCase().split(/[-_]/)[0];
+          }).filter(Boolean))) : null,
         sceneBreak: !!sent.sceneBreak,
         endBoundary: endBoundary
       })
@@ -2789,6 +3223,15 @@ function newId() {
     updateVoiceHint();
     toast("Chế độ mới sẽ áp dụng từ câu tiếp theo.");
   });
+  els.nativeUnitsToggle.addEventListener("change", function () {
+    if (!current) return;
+    current.nativeUnits = els.nativeUnitsToggle.checked;
+    store.saveBook(current);
+    updateVoiceHint();
+    toast(els.nativeUnitsToggle.checked
+      ? "Tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh sẽ đọc giọng bản ngữ, áp dụng từ câu tiếp theo."
+      : "Đã tắt chuyển giọng bản ngữ cho tiêu đề/cụm/câu, áp dụng từ câu tiếp theo.");
+  });
   els.enVoiceSelect.addEventListener("change", function () {
     if (!current) return;
     current.enVoiceURI = els.enVoiceSelect.value || "";
@@ -2909,7 +3352,7 @@ function newId() {
     var book = {
       id: newId(), title: title, text: text,
       position: 0, speed: 1, pitch: 1, voiceURI: "",
-      mixedMode: "phonetic", enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto", readHeadings: true, normalizeSpeech: true,
+      mixedMode: "phonetic", nativeUnits: true, enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto", readHeadings: true, normalizeSpeech: true,
       bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
     };
     store.saveBook(book).then(function () {
@@ -2959,6 +3402,7 @@ function newId() {
           speed: b.speed || 1, pitch: b.pitch || 1,
           voiceURI: b.voiceURI || "",
           mixedMode: b.mixedMode || "phonetic",
+          nativeUnits: b.nativeUnits !== false,
           enVoiceURI: b.enVoiceURI || "",
           prosodyLevel: b.prosodyLevel || "light",
           genreOverride: (b.genreOverride && GENRE_PROFILES[b.genreOverride])
