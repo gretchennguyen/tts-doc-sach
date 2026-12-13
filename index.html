@@ -1047,11 +1047,72 @@ function clauseContour(clause, i, n, type, level) {
   return { rateFactor: rate, pitchOffset: pitch, pauseAfterMs: pause };
 }
 
+// ===== Document-code reading (mã số văn bản) =====
+// Administrative codes are read the way a human reads official papers:
+// "Quyết định 127/QĐ-TTg" -> "Quyết định một trăm hai mươi bảy, quy đê,
+// tê tê gi". Separators become short pauses (commas), abbreviations are
+// spelled with Vietnamese letter names, leading-zero numbers and long
+// digit codes (tax/phone/ID) are read digit by digit. Display stays
+// verbatim; only the spoken string changes.
+var VN_DIGIT_WORDS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu",
+  "bảy", "tám", "chín"];
+// Vietnamese letter names as used when spelling abbreviations aloud.
+// Lowercase g/r inside abbreviations (TTg, GDTrH) keep their own names.
+var VN_CODE_LETTER_NAMES = {
+  A: "a", B: "bê", C: "xê", D: "dê", "Đ": "đê", E: "e", F: "ép",
+  G: "giê", H: "hát", I: "i", J: "gi", K: "ca", L: "e lờ", M: "em",
+  N: "en", O: "o", P: "pê", Q: "quy", R: "e rờ", S: "ét", T: "tê",
+  U: "u", V: "vê", W: "vê kép", X: "ích", Y: "i dài", Z: "dét",
+  g: "gi", r: "rờ", "đ": "đê"
+};
+
+function vnDigitByDigit(digits) {
+  return String(digits).replace(/\D/g, "").split("").map(function (d) {
+    return VN_DIGIT_WORDS[Number(d)];
+  }).join(" ");
+}
+
+// Number inside a code: leading zero -> digit by digit ("01" -> không
+// một); otherwise a Vietnamese cardinal, years included ("2020" -> hai
+// nghìn không trăm hai mươi).
+function vnCodeNumber(numStr) {
+  var s = String(numStr);
+  if (s.length > 1 && s.charAt(0) === "0") return vnDigitByDigit(s);
+  var n = parseInt(s, 10);
+  if (isFinite(n) && n < 1000000) return numberToVietnamese(n);
+  return vnDigitByDigit(s);
+}
+
+// One abbreviation segment: letters spelled by name, digit runs read as
+// numbers ("QH14" -> quy hát mười bốn, "TTg" -> tê tê gi).
+function vnSpellCodeSegment(seg) {
+  var runs = String(seg).match(/[A-Za-zĐđ]+|\d+/g) || [];
+  return runs.map(function (run) {
+    if (/^\d+$/.test(run)) return vnCodeNumber(run);
+    return run.split("").map(function (ch) {
+      return VN_CODE_LETTER_NAMES[ch] ||
+        VN_CODE_LETTER_NAMES[ch.toUpperCase()] || ch;
+    }).join(" ");
+  }).join(" ");
+}
+
+// Mixed alphanumeric code token (SKU/ISBN style): character by
+// character, pauses at separators.
+function vnSpellMixedCode(token) {
+  return String(token).split(/[-.]/).filter(Boolean).map(function (group) {
+    return group.split("").map(function (ch) {
+      if (/\d/.test(ch)) return VN_DIGIT_WORDS[Number(ch)];
+      return VN_CODE_LETTER_NAMES[ch] ||
+        VN_CODE_LETTER_NAMES[ch.toUpperCase()] || ch;
+    }).join(" ");
+  }).join(", ");
+}
+
 // ===== Speech-text normalization: read like a human book reader =====
 // Symbols and single letters must never reach speechSynthesis raw, or
 // the system voice spells their names ("gạch ngang", "y dài"). Only the
 // SPOKEN string changes; display/highlight/position stay 100% verbatim.
-function normalizeSpeechText(text, mainLang) {
+function normalizeSpeechText(text, mainLang, personalDict) {
   var s = String(text == null ? "" : text);
   var W = "[A-Za-zÀ-ÖØ-öø-ÿẠ-ỹ]"; // word chars, excluding × ÷
 
@@ -1080,9 +1141,120 @@ function normalizeSpeechText(text, mainLang) {
   s = s.replace(/~~(.+?)~~/g, "$1");
   s = s.replace(/`([^`]*)`/g, "$1");
 
+  // --- Personal-dictionary code terms win over every code rule. ---
+  var protectedReadings = [];
+  if (personalDict) {
+    Object.keys(personalDict)
+      .filter(function (k) {
+        return /[/0-9-]/.test(k) || /^[A-ZĐ]{2,}$/.test(k.trim());
+      })
+      .sort(function (a, b) { return b.length - a.length; })
+      .forEach(function (key) {
+        var esc = key.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        var re = new RegExp("(^|[^\\wÀ-ỹ])(" + esc + ")(?![\\wÀ-ỹ])", "gi");
+        s = s.replace(re, function (all, pre) {
+          protectedReadings.push(personalDict[key]);
+          var sep = (pre === "/" || pre === "-") ? ", " : pre;
+          return sep + "\u0001" + (protectedReadings.length - 1) + "\u0002";
+        });
+      });
+  }
+
+  // --- ISO / dashed dates before any code or dash rule can eat them. ---
+  s = s.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, "ngày $3 tháng $2 năm $1");
+  s = s.replace(/\b(\d{1,2})-(\d{1,2})-(\d{4})\b/g, "ngày $1 tháng $2 năm $3");
+
+  // --- Document codes: 127/QĐ-TTg, 15/2020/NĐ-CP, 01/2021/TT-BTTTT,
+  // 59/2020/QH14, 1234/BGDĐT-GDTrH. Abbreviation segments must start
+  // with at least two capitals so fractions/addresses ("1/2A",
+  // "3/BlockA") and dates are never swallowed. ---
+  var CODE_SEG = "[A-ZĐ]{2,}[A-Za-zĐđ]*\\d*";
+  s = s.replace(new RegExp(
+    "\\b(\\d{1,6})([a-z])?\\/(?:(\\d{4})\\/)?(" + CODE_SEG +
+    "(?:[-&]" + CODE_SEG + ")*)", "g"),
+    function (all, num, suffix, year, abbr) {
+      var parts = [vnCodeNumber(num) +
+        (suffix ? " " + (VN_CODE_LETTER_NAMES[suffix] ||
+          VN_CODE_LETTER_NAMES[suffix.toUpperCase()] || suffix) : "")];
+      if (year) parts.push(vnCodeNumber(year));
+      abbr.split(/[-&]/).forEach(function (seg) {
+        parts.push(vnSpellCodeSegment(seg));
+      });
+      return parts.join(", ");
+    });
+
+  // --- Standalone dashed abbreviations: QĐ-TTg, TT-BTTTT, KH&CN. ---
+  s = s.replace(new RegExp(
+    "(^|[^\\wÀ-ỹ])(" + CODE_SEG + "(?:[-&]" + CODE_SEG + ")+)(?![\\wÀ-ỹ])", "g"),
+    function (all, pre, abbr) {
+      return pre + abbr.split(/[-&]/).map(vnSpellCodeSegment).join(", ");
+    });
+
+  // --- Codes after a keyword: mã/SKU/ISBN/mã số thuế/SĐT/CCCD... ---
+  s = s.replace(
+    /(mã số thuế|mã đơn hàng|mã đơn|mã hàng|mã số|mã vạch|mã|SKU|ISBN|ISSN|serial|sê-ri|MST|CMND|CCCD|căn cước|số điện thoại|SĐT|điện thoại|số tài khoản|tài khoản)(\s*[:#]?\s*)([A-Za-z0-9][A-Za-z0-9.-]{3,})/gi,
+    function (all, kw, sep, token) {
+      if (!/\d/.test(token)) return all;
+      var digits = token.replace(/\D/g, "");
+      if (/^[\d.-]+$/.test(token)) {
+        if (digits.length < 6) return all;
+        return kw + sep + token.split(/[-.]/).filter(Boolean)
+          .map(vnDigitByDigit).join(", ");
+      }
+      return kw + sep + vnSpellMixedCode(token);
+    });
+
+  // --- Grouped codes with separators: ISBN 978-604-2-41713-6,
+  // SKU ABC-1234-X9, tax 0123456789-001. All-caps/digit groups only,
+  // so hyphenated words and versions (v1.2) are left alone. ---
+  s = s.replace(/\b\d{10}-\d{3}\b/g, function (all) {
+    return all.split("-").map(vnDigitByDigit).join(", ");
+  });
+  s = s.replace(/\b[A-Z0-9]+(?:[-.][A-Z0-9]+){2,}\b/g, function (all) {
+    var digits = all.replace(/\D/g, "");
+    if (!/[A-Z]/.test(all)) {
+      // Dotted thousands (1.500.000) and dotted dates (13.12.2026) keep
+      // their existing readings; only other digit groups are codes.
+      if (/^\d{1,3}(?:\.\d{3})+$/.test(all)) return all;
+      if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(all)) return all;
+      if (digits.length < 7) return all;
+      return all.split(/[-.]/).map(vnDigitByDigit).join(", ");
+    }
+    if (!/\d/.test(all) || all.length < 5) return all;
+    return vnSpellMixedCode(all);
+  });
+
+  // --- Grouped phone-style numbers: 0901 234 567, 0901.234.567. ---
+  s = s.replace(/\b0\d{2,3}(?:[ .-]\d{3,4}){2,}\b/g, function (all) {
+    var digits = all.replace(/\D/g, "");
+    if (digits.length < 9 || digits.length > 11) return all;
+    return all.split(/[ .-]/).filter(Boolean).map(vnDigitByDigit).join(", ");
+  });
+
+  // --- Long pure-digit codes (phone/tax/ID): digit by digit, never a
+  // huge cardinal. Plain 7-8 digit numbers without a code context stay
+  // cardinals (amounts); a currency tail also keeps the cardinal. ---
+  s = s.replace(/\b0\d{8,}\b/g, function (all) { return vnDigitByDigit(all); });
+  s = s.replace(/\b\d{10,}\b/g, function (all, offset, full) {
+    var tail = full.slice(offset + all.length, offset + all.length + 14);
+    if (/^\s*(đồng|vnđ|vnd|usd|\$|%)/i.test(tail)) return all;
+    return vnDigitByDigit(all);
+  });
+
+  // --- Clause numbers and versions: điều 5.2, v1.2.3 ("chấm"). ---
+  s = s.replace(/(^|[^\wÀ-ỹ])(điều|mục|khoản|điểm|chương|phần|bảng|hình)\s+(\d+(?:\.\d+)+)/gi,
+    function (all, pre, kw, num) {
+      return pre + kw + " " + num.replace(/\./g, " chấm ");
+    });
+  s = s.replace(/\b[vV](\d+(?:\.\d+)+)\b/g, function (all, num) {
+    return "phiên bản " + num.replace(/\./g, " chấm ");
+  });
+
   // --- Dates, times, grouped/decimal numbers (Vietnamese reading). ---
   s = s.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, "ngày $1 tháng $2 năm $3");
   s = s.replace(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, "ngày $1 tháng $2 năm $3");
+  s = s.replace(/\bngày\s+(\d{1,2})\/(\d{1,2})(?!\d)/gi, "ngày $1 tháng $2");
+  s = s.replace(/\b(?:tháng\s+)?(1[0-2]|[1-9])\/(\d{4})\b/gi, "tháng $1 năm $2");
   s = s.replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, function (all, h, m, sec) {
     return h + " giờ " + m + (sec ? " phút " + sec + " giây" : "");
   });
@@ -1129,7 +1301,14 @@ function normalizeSpeechText(text, mainLang) {
   // --- Slashes: alternatives become words or a pause, never "xuyệt". ---
   s = s.replace(/và\s*\/\s*hoặc/gi, "hoặc");
   s = s.replace(new RegExp("(" + W + "+)\\s*/\\s*(" + W + "+)", "g"), "$1, $2");
-  s = s.replace(/(\d)\s*\/\s*(\d)/g, "$1 trên $2");
+  // Fractions read "một phần hai"; other ratios stay "trên" (24/7).
+  s = s.replace(/\b(\d{1,3})\s*\/\s*(\d{1,3})([A-Za-z])?\b/g,
+    function (all, num, den, suffix) {
+      if (suffix) return num + ", " + den + suffix; // address 12/3A
+      var n = Number(num), d = Number(den);
+      if (d >= 2 && d <= 12 && n < d) return num + " phần " + den;
+      return num + " trên " + den;
+    });
   s = s.replace(/\//g, " ");
 
   // --- Hashtags/handles: keep the word, drop the symbol. ---
@@ -1169,6 +1348,11 @@ function normalizeSpeechText(text, mainLang) {
   s = s.replace(/^[\s,;:]+/, "");
   s = s.replace(/,\s*([.!?…])/g, "$1");
   s = s.replace(/ngày ngày /g, "ngày ");
+  // Restore personal-dictionary readings protected from the code rules.
+  s = s.replace(/\u0001(\d+)\u0002/g, function (all, i) {
+    return protectedReadings[Number(i)] || "";
+  });
+  s = s.replace(/\s+/g, " ");
   return s.trim();
 }
 
@@ -1694,7 +1878,8 @@ function detectStructuralGenres(text, structure) {
   return { book: book, sections: sections };
 }
 
-// Vietnamese number words for spoken step ordinals (1–999).
+// Vietnamese number words for spoken step ordinals and code numbers
+// (1–999999; years read in full: 2020 -> hai nghìn không trăm hai mươi).
 function numberToVietnamese(n) {
   var ones = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
   n = Math.floor(Math.abs(n));
@@ -1713,6 +1898,16 @@ function numberToVietnamese(n) {
     if (rest === 0) return h;
     if (rest < 10) return h + " lẻ " + ones[rest];
     return h + " " + numberToVietnamese(rest);
+  }
+  if (n < 1000000) {
+    var thousands = Math.floor(n / 1000), tail = n % 1000;
+    var head = numberToVietnamese(thousands) + " nghìn";
+    if (tail === 0) return head;
+    if (tail < 100) {
+      return head + " không trăm " +
+        (tail < 10 ? "lẻ " + ones[tail] : numberToVietnamese(tail));
+    }
+    return head + " " + numberToVietnamese(tail);
   }
   return String(n);
 }
@@ -2558,7 +2753,7 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
           // No native voice on this device: fall back to Vietnamese
           // respelling rather than silently misreading the unit.
           var fb = seg.text;
-          if (normalize !== false) fb = normalizeSpeechText(fb, "vi");
+          if (normalize !== false) fb = normalizeSpeechText(fb, "vi", personalDict);
           return { text: applyPhonetics(fb, personalDict), lang: "vi",
                    nativeUnit: true, fallback: true };
         }
@@ -2566,7 +2761,7 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
                  nativeUnit: true };
       }
       var viText = seg.text;
-      if (normalize !== false) viText = normalizeSpeechText(viText, "vi");
+      if (normalize !== false) viText = normalizeSpeechText(viText, "vi", personalDict);
       if (prosodyOn && genre === "guide" && !guideOrdinalDone && viText.trim()) {
         viText = speakStepOrdinal(viText);
         guideOrdinalDone = true;
@@ -2575,7 +2770,7 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
     }).filter(function (r) { return r.text && r.text.trim(); });
     text = originalText;
   } else {
-    if (normalize !== false) text = normalizeSpeechText(text, mainLang);
+    if (normalize !== false) text = normalizeSpeechText(text, mainLang, personalDict);
     if (prosodyOn && genre === "guide") text = speakStepOrdinal(text);
     if (mode === "native") base = splitLanguageRuns(text, mainLang);
     else if (mode === "off" || mainLang !== "vi") base = [{ text: text, lang: mainLang }];
