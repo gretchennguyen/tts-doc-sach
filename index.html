@@ -1379,6 +1379,31 @@ function vnSpellMixedCode(token) {
   }).join(", ");
 }
 
+// Roman numerals read as Vietnamese cardinals in clear numeric context:
+// "Quyển I" -> "quyển một", "thế kỷ XIX" -> "thế kỷ mười chín",
+// "Louis XVI" -> "Louis mười sáu". Only canonical roman tokens convert;
+// the English pronoun "I", document codes and variables stay untouched.
+var ROMAN_NUMERAL_RE =
+  /^(?:M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))$/;
+
+function parseRomanNumeral(token) {
+  var t = String(token || "").toUpperCase();
+  if (!t || !ROMAN_NUMERAL_RE.test(t)) return null;
+  var values = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+  var total = 0;
+  for (var i = 0; i < t.length; i++) {
+    var cur = values[t.charAt(i)];
+    var next = i + 1 < t.length ? values[t.charAt(i + 1)] : 0;
+    total += cur < next ? -cur : cur;
+  }
+  return total > 0 ? total : null;
+}
+
+function vnRomanCardinal(token) {
+  var value = parseRomanNumeral(token);
+  return value == null ? null : numberToVietnamese(value);
+}
+
 // ===== Speech-text normalization: read like a human book reader =====
 // Symbols and single letters must never reach speechSynthesis raw, or
 // the system voice spells their names ("gạch ngang", "y dài"). Only the
@@ -1460,6 +1485,96 @@ function normalizeSpeechText(text, mainLang, personalDict) {
     function (all, pre, abbr) {
       return pre + abbr.split(/[-&]/).map(vnSpellCodeSegment).join(", ");
     });
+
+  // --- Roman numerals: quyển/chương/thế kỷ/vua chúa đọc số đếm tiếng
+  // Việt, không đọc tên chữ ("Quyển I" -> "quyển một", không "quyển
+  // i"). Chỉ đổi trong ngữ cảnh số rõ ràng; đại từ "I" tiếng Anh, mã
+  // văn bản, biến số và mục liệt kê A/B/C giữ nguyên. ---
+  if (mainLang === "vi" || !mainLang) {
+    var ROMAN_UP =
+      "(?:M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))";
+    var ROMAN_ANY = "(?:" + ROMAN_UP + "|" + ROMAN_UP.toLowerCase() + ")";
+    var isCapsTitle = function (title) {
+      return /[A-ZÀ-Ỹ]/.test(title) && title === title.toUpperCase();
+    };
+    // Standalone roman chapter line before an ALL-CAPS title, on its
+    // own line ("II\nNÓI SAO LÀM VẬY") or merged ("II. NÓI SAO...").
+    s = s.replace(/(^|\n)[ \t\f]*([IVXLCDM]{1,7})[.)]?[ \t]*\n[ \t]*([^\n]+)/g,
+      function (all, pre, roman, title) {
+        var cardinal = vnRomanCardinal(roman);
+        if (!cardinal || !isCapsTitle(title.trim())) return all;
+        return pre + cardinal + ", " + title;
+      });
+    s = s.replace(/(^|\n)[ \t\f]*([IVXLCDM]{1,7})([.)])[ \t]+([^\n]+)/g,
+      function (all, pre, roman, punct, title) {
+        var cardinal = vnRomanCardinal(roman);
+        if (!cardinal || !isCapsTitle(title.trim())) return all;
+        return pre + cardinal + punct + " " + title;
+      });
+    // A lone roman numeral as the whole unit (chapter number line):
+    // read the cardinal with a pause. Single C/D/L/M stay letters
+    // (list/grade labels), I/V/X and multi-letter numerals convert.
+    s = s.replace(/^\s*([IVXLCDM]{1,7})[.)]?\s*$/, function (all, roman) {
+      if (/^[CDLM]$/.test(roman)) return all;
+      var cardinal = vnRomanCardinal(roman);
+      return cardinal ? cardinal + "," : all;
+    });
+    // thế kỷ XIX -> thế kỷ mười chín.
+    s = s.replace(new RegExp(
+      "(^|[^\\wÀ-ỹ])(thế\\s+k[ỷỉ]\\s+)(" + ROMAN_ANY + ")(?![A-Za-zÀ-ỹ])", "gi"),
+      function (all, pre, kw, roman) {
+        var value = parseRomanNumeral(roman);
+        if (value == null || value > 39) return all;
+        return pre + kw + numberToVietnamese(value);
+      });
+    // Quyển/Chương/Phần/Tập/Hồi/Mục... + roman -> cardinal.
+    s = s.replace(new RegExp(
+      "(^|[^\\wÀ-ỹ])((?:quyển|chương|phần|tập|hồi|mục|thiên|điều|khoản|" +
+      "phụ lục|bảng|hình|quận|cấp|loại|hạng|thứ|năm|chapter|chapitre|" +
+      "partie|livre|tome|book|part|volume|section)\\s+)(" + ROMAN_ANY +
+      ")(?![A-Za-zÀ-ỹ])", "gi"),
+      function (all, pre, kw, roman) {
+        var value = parseRomanNumeral(roman);
+        if (value == null) return all;
+        // Lowercase roman only for small numbers, so a stray list
+        // letter ("phần c") never becomes "phần một trăm".
+        if (roman === roman.toLowerCase() && value > 39) return all;
+        if (!/^năm/i.test(kw) && value > 999) return all;
+        return pre + kw + numberToVietnamese(value);
+      });
+    // Royal/regnal and named numbers: Louis XVI, Napoléon III,
+    // Elizabeth II, Apollo XI. Guards keep the English pronoun "I"
+    // ("Then I am...") and letter labels ("Model X") untouched.
+    var ROMAN_NAME_STOP = {
+      the: 1, this: 1, that: 1, then: 1, when: 1, but: 1, and: 1,
+      for: 1, with: 1, from: 1, chapter: 1, part: 1, book: 1,
+      section: 1, volume: 1, tome: 1, livre: 1, partie: 1, chapitre: 1
+    };
+    var ROMAN_LABEL_STOP = {
+      model: 1, type: 1, grade: 1, class: 1, series: 1, version: 1,
+      mark: 1, level: 1, group: 1, category: 1, vitamin: 1
+    };
+    var EN_AFTER_I = {
+      am: 1, was: 1, have: 1, had: 1, will: 1, would: 1, can: 1,
+      could: 1, do: 1, did: 1, think: 1, know: 1, said: 1, love: 1,
+      want: 1, need: 1, feel: 1, believe: 1, remember: 1
+    };
+    s = s.replace(
+      /(^|[^\wÀ-ỹ])([A-ZÀ-Ỹ][a-zà-ỹ]+(?:\s+(?:de|du|von|van)\s+[A-ZÀ-Ỹ][a-zà-ỹ]+|\s+[A-ZÀ-Ỹ][a-zà-ỹ]+)?)\s+([IVXLCDM]{1,7})(?![A-Za-zÀ-ỹ])/g,
+      function (all, pre, name, roman, offset, full) {
+        var value = parseRomanNumeral(roman);
+        if (value == null || value > 99) return all;
+        var first = name.split(/\s+/)[0].toLowerCase();
+        if (ROMAN_NAME_STOP[first]) return all;
+        if (roman.length === 1 && ROMAN_LABEL_STOP[first]) return all;
+        if (roman === "I") {
+          var next = full.slice(offset + all.length)
+            .match(/^\s+([A-Za-z']+)/);
+          if (next && EN_AFTER_I[next[1].toLowerCase()]) return all;
+        }
+        return pre + name + " " + numberToVietnamese(value);
+      });
+  }
 
   // --- Codes after a keyword: mã/SKU/ISBN/mã số thuế/SĐT/CCCD... ---
   s = s.replace(
