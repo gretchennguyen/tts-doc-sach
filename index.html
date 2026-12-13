@@ -238,6 +238,11 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
       <option value="off">Tắt — đọc phẳng như cũ</option>
     </select>
     <p class="note">Ngữ điệu được tạo bằng cách tách mệnh đề và biến thiên nhẹ cao độ/tốc độ theo dấu câu: câu hỏi nhích giọng lên cuối câu, cảm thán nhanh và cao hơn, dấu ba chấm chậm lại. Nói thật: ngữ điệu như người thật cần giọng TTS neural trên đám mây — đó là giai đoạn sau; bản này làm giọng trên máy bớt phẳng trong giới hạn của nó.</p>
+    <label class="checkline">
+      <input type="checkbox" id="normalizeToggle" checked>
+      <span>Đọc trôi như người đọc (chuẩn hóa ký hiệu)</span>
+    </label>
+    <p class="note">Khi bật, ký hiệu không bị đọc thành tên: dấu gạch ngang thành nhịp ngắt hoặc “đến”, chữ “y” đứng riêng đọc trôi thành “i”, % đọc “phần trăm”, #/@/* và dấu markdown được bỏ qua. Chữ hiển thị vẫn nguyên văn 100%.</p>
     <p class="note"><strong>Mẹo giọng hay hơn:</strong> iPhone: Cài đặt → Trợ năng → Nội dung đọc → Giọng nói → Tiếng Việt, tải bản nâng cao (Enhanced/Premium) nếu có. Android: cài/cập nhật Speech Services by Google rồi tải giọng tiếng Việt chất lượng cao trong cài đặt Chuyển văn bản thành giọng nói.</p>
 
     <h3>Từ điển phiên âm của bạn</h3>
@@ -855,14 +860,142 @@ function clauseContour(clause, i, n, type, level) {
   return { rateFactor: rate, pitchOffset: pitch, pauseAfterMs: pause };
 }
 
+// ===== Speech-text normalization: read like a human book reader =====
+// Symbols and single letters must never reach speechSynthesis raw, or
+// the system voice spells their names ("gạch ngang", "y dài"). Only the
+// SPOKEN string changes; display/highlight/position stay 100% verbatim.
+function normalizeSpeechText(text, mainLang) {
+  var s = String(text == null ? "" : text);
+  var W = "[A-Za-zÀ-ÖØ-öø-ÿẠ-ỹ]"; // word chars, excluding × ÷
+
+  // --- Markdown links/images first: read the text, drop the URL. ---
+  s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+  s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  s = s.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
+
+  // --- Emails and URLs: shortened form, never spelled out. ---
+  s = s.replace(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g, function (all, domain) {
+    return " địa chỉ i meo tại " + domain.replace(/\./g, " chấm ").replace(/-/g, " ") + " ";
+  });
+  s = s.replace(/<?\b(?:https?:\/\/)?(?:www\.)?([A-Za-z][\w-]*(?:\.[A-Za-z][\w-]*)+)(?:\/[^\s<>()]*)?>?/g,
+    function (all, domain) {
+      // Only shorten things that really look like a domain with a TLD,
+      // so ordinary dotted words/abbreviations are left alone.
+      if (!/\.(com|vn|net|org|io|ai|co|edu|gov|info|me|app|dev|site|online|tv|fm|gg|ly|be|gl|to|cc|xyz|pro|asia|eu|us|uk|fr|jp|kr|cn|sg|id|th|my|ph|au|ca|de|it|es|nl|ru|in|br|mx|ar|cl|pe|ve|za|ng|ke|eg|tr|pl|se|no|dk|fi|at|ch|be|nz|ie|pt|gr|cz|hu|ro|bg|hr|sk|si|lt|lv|ee|is|lu|mt|cy|ad|mc|li|sm|va|me|mk|al|ba|rs|md|ua|by|ge|am|az|kz|uz|tm|kg|tj|af|pk|bd|lk|np|mm|kh|la|bn|mn|bt|mv|fj|pg|sb|vu|nc|pf|ws|to|ki|fm|mh|pw|nr|tv|ck|nu|tk|as|gu|mp|vi|pr|um|aq|bv|hm|tf|gs|io|sh|ac|eu|su|yu|tp|fx|dd|zr|an|cs|nt|gb|uk|eu)\b/i.test(domain)) return all;
+      return " trang " + domain.replace(/\./g, " chấm ").replace(/-/g, " ") + " ";
+    });
+
+  // --- Markdown structure markers. ---
+  s = s.replace(/(^|\n)\s{0,3}#{1,6}\s+/g, "$1");
+  s = s.replace(/(^|\n)\s*>\s?/g, "$1");
+  s = s.replace(/(^|\n)\s*[-*+]\s+/g, "$1");
+  s = s.replace(/(\*\*|__)(.+?)\1/g, "$2");
+  s = s.replace(/~~(.+?)~~/g, "$1");
+  s = s.replace(/`([^`]*)`/g, "$1");
+
+  // --- Dates, times, grouped/decimal numbers (Vietnamese reading). ---
+  s = s.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, "ngày $1 tháng $2 năm $3");
+  s = s.replace(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, "ngày $1 tháng $2 năm $3");
+  s = s.replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, function (all, h, m, sec) {
+    return h + " giờ " + m + (sec ? " phút " + sec + " giây" : "");
+  });
+  s = s.replace(/\b\d{1,3}(?:\.\d{3})+\b/g, function (all) {
+    return all.replace(/\./g, "");
+  });
+  if (mainLang === "vi" || !mainLang) {
+    s = s.replace(/(\d)\.(\d)/g, "$1 phẩy $2");
+  }
+
+  // --- Units and meaningful symbols read as words. ---
+  s = s.replace(/\bkm\/h\b/gi, "ki lô mét trên giờ");
+  s = s.replace(/\bm\/s\b/gi, "mét trên giây");
+  s = s.replace(/°\s*C\b/g, " độ xi");
+  s = s.replace(/°\s*F\b/g, " độ ép");
+  s = s.replace(/°/g, " độ ");
+  s = s.replace(/(\d(?:[.,]\d+)?)\s*%/g, "$1 phần trăm");
+  s = s.replace(/%/g, " phần trăm ");
+  s = s.replace(/\$\s*(\d(?:[.,]\d+)?)/g, "$1 đô la");
+  s = s.replace(/(\d(?:[.,]\d+)?)\s*\$/g, "$1 đô la");
+  s = s.replace(/€\s*(\d(?:[.,]\d+)?)/g, "$1 ơ rô");
+  s = s.replace(/(\d(?:[.,]\d+)?)\s*€/g, "$1 ơ rô");
+  s = s.replace(/£\s*(\d(?:[.,]\d+)?)/g, "$1 bảng Anh");
+  s = s.replace(/¥\s*(\d(?:[.,]\d+)?)/g, "$1 yên");
+  s = s.replace(/(\d(?:[.,]\d+)?)\s*(?:₫|đồng|vnđ|vnd)\b/gi, "$1 đồng");
+  s = s.replace(/(\d)\s*đ(?![A-Za-zÀ-ỹ])/g, "$1 đồng");
+  s = s.replace(/₫/g, " đồng ");
+  s = s.replace(/\s*&\s*/g, " và ");
+  s = s.replace(/(\d)\s*\+\s*(\d)/g, "$1 cộng $2");
+  s = s.replace(/<=|≤/g, " nhỏ hơn hoặc bằng ");
+  s = s.replace(/>=|≥/g, " lớn hơn hoặc bằng ");
+  s = s.replace(/≠/g, " khác ");
+  s = s.replace(/≈/g, " khoảng ");
+  s = s.replace(/(\d)\s*[×x]\s*(\d)/g, "$1 nhân $2");
+  s = s.replace(/÷/g, " chia ");
+  s = s.replace(/±/g, " cộng trừ ");
+  s = s.replace(/\s*=\s*/g, " bằng ");
+  s = s.replace(/§\s*/g, "mục ");
+  s = s.replace(/\bm\^2\b/g, "mét vuông");
+  s = s.replace(/\bm\^3\b/g, "mét khối");
+  s = s.replace(/\^(\d)/g, " mũ $1");
+  s = s.replace(/~\s*(\d)/g, "khoảng $1");
+
+  // --- Slashes: alternatives become words or a pause, never "xuyệt". ---
+  s = s.replace(/và\s*\/\s*hoặc/gi, "hoặc");
+  s = s.replace(new RegExp("(" + W + "+)\\s*/\\s*(" + W + "+)", "g"), "$1, $2");
+  s = s.replace(/(\d)\s*\/\s*(\d)/g, "$1 trên $2");
+  s = s.replace(/\//g, " ");
+
+  // --- Hashtags/handles: keep the word, drop the symbol. ---
+  s = s.replace(/#(\d+)/g, "số $1");
+  s = s.replace(new RegExp("[#@](" + W + "[\\wÀ-ỹ]*)", "g"), "$1");
+
+  // --- Dashes and hyphens: pause, range, minus — never "gạch ngang". ---
+  s = s.replace(/^\s*[-–—]\s+/, "");                 // dialogue dash
+  s = s.replace(/([.!?…]["”’']?\s+)[-–—]\s+/g, "$1"); // dialogue after a sentence
+  s = s.replace(/(\d{4})\s*[-–—]\s*(\d{4})/g, "$1 đến $2"); // year ranges
+  s = s.replace(/(\d)\s+-\s+(\d)/g, "$1 trừ $2");    // spaced minus in math
+  s = s.replace(/(^|[\s(])-\s*(\d)/g, "$1âm $2");    // negative numbers
+  s = s.replace(/(\d)\s*[-–—]\s*(\d)/g, "$1 đến $2"); // other numeric ranges
+  s = s.replace(/\s*--+\s*/g, ", ");
+  s = s.replace(/\s+[—–]\s+/g, ", ");                // clause dash
+  s = s.replace(/\s+-\s+/g, ", ");                   // spaced hyphen
+  s = s.replace(new RegExp("(" + W + ")[-–—](" + W + ")", "g"), "$1 $2");
+  s = s.replace(/[-–—]/g, " ");                      // any dash left over
+
+  // --- Standalone Vietnamese "y" flows as "i", never "y dài". ---
+  // ("ý" with a tone mark is untouched; English books keep their y.)
+  if (mainLang === "vi" || !mainLang) {
+    s = s.replace(/(^|[^\wÀ-ỹ])[yY](?![\wÀ-ỹ])/g, "$1i");
+  }
+
+  // --- Remaining symbols: pause or silence, never spoken by name. ---
+  s = s.replace(/\s*(?:→|⇒|➔|➜)\s*/g, " đến ");
+  s = s.replace(/\s*(?:←|↔|⇐|⇔)\s*/g, ", ");
+  s = s.replace(/[\[\]{}<>]/g, " ");
+  s = s.replace(/[_|\\~^`*#@•·▪◦●○■□▲△▼▽◆◇★☆©®™¶†‡]/g, " ");
+  s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}️]/gu, " ");
+
+  // --- Tidy spacing and punctuation. ---
+  s = s.replace(/\s+/g, " ");
+  s = s.replace(/\s+([,.;:!?…%])/g, "$1");
+  s = s.replace(/([,;:])(?:\s*[,;:])+/g, "$1");
+  s = s.replace(/^[\s,;:]+/, "");
+  s = s.replace(/,\s*([.!?…])/g, "$1");
+  s = s.replace(/ngày ngày /g, "ngày ");
+  return s.trim();
+}
+
 // Prepare what will actually be spoken for one sentence.
 // mode: "phonetic" (default) | "native" | "off".
 // prosody: "light" (default in UI) | "medium" | "off".
+// normalize: speech-text normalization (default ON) runs first, before
+// term respelling and prosody clause splitting, in every mode.
 // Returns [{text, lang, rateFactor, pitchOffset, pauseAfterMs}] runs;
 // display text is never touched.
-function prepareSpoken(sentence, mode, mainLang, personalDict, prosody) {
+function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normalize) {
   var text = String(sentence == null ? "" : sentence);
   mainLang = mainLang || detectLanguage(text);
+  if (normalize !== false) text = normalizeSpeechText(text, mainLang);
   var base;
   if (mode === "native") base = splitLanguageRuns(text, mainLang);
   else if (mode === "off" || mainLang !== "vi") base = [{ text: text, lang: mainLang }];
@@ -1003,7 +1136,7 @@ function newId() {
    "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
    "readerTitle","stats","modeFull","modeBig","textView","bigView","bigSentence",
    "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
-   "mixedModeSelect","enVoiceSelect","enVoiceHint","prosodySelect","phoneticTerm",
+   "mixedModeSelect","enVoiceSelect","enVoiceHint","prosodySelect","normalizeToggle","phoneticTerm",
    "phoneticReading","phoneticAddBtn","phoneticList",
    "speedRange","speedValue","pitchRange","pitchValue","sleepSelect","sleepStatus",
    "wakeLockToggle","player","seek","progressPct","progressPos","prevParaBtn",
@@ -1157,6 +1290,7 @@ function newId() {
     els.pitchRange.value = book.pitch || 1;
     els.mixedModeSelect.value = book.mixedMode || "phonetic";
     els.prosodySelect.value = book.prosodyLevel || "light";
+    els.normalizeToggle.checked = book.normalizeSpeech !== false;
     updateSpeedPitchLabels();
     populateVoices();
     renderText();
@@ -1367,9 +1501,25 @@ function newId() {
     var mainLang = detectLanguage(current.text);
     var mode = current.mixedMode || "phonetic";
     var runs = prepareSpoken(sentences[idx].text, mode, mainLang, personalDict,
-      current.prosodyLevel || "light")
-      .filter(function (r) { return r.text.trim().length > 0; });
-    if (!runs.length) runs = [{ text: sentences[idx].text, lang: mainLang }];
+      current.prosodyLevel || "light", current.normalizeSpeech !== false)
+      .filter(function (r) { return /[\wÀ-ỹ]/.test(r.text); });
+    if (!runs.length) {
+      // Sentence was only symbols/punctuation: skip it quietly instead
+      // of letting the voice spell symbol names.
+      if (idx < sentences.length - 1) {
+        idx++;
+        highlight(true);
+        savePositionSoon();
+        speakCurrent();
+      } else {
+        playing = false;
+        setPlayUi(false);
+        releaseWakeLock();
+        savePositionSoon();
+        toast("Đã nghe hết cuốn này.");
+      }
+      return;
+    }
     highlight(true);
     updateMediaSession();
     speakRun(runs, 0, mainLang, token, false);
@@ -1688,6 +1838,14 @@ function newId() {
     store.saveBook(current);
     toast("Ngữ điệu mới sẽ áp dụng từ câu tiếp theo.");
   });
+  els.normalizeToggle.addEventListener("change", function () {
+    if (!current) return;
+    current.normalizeSpeech = els.normalizeToggle.checked;
+    store.saveBook(current);
+    toast(els.normalizeToggle.checked
+      ? "Đã bật đọc trôi như người đọc, áp dụng từ câu tiếp theo."
+      : "Đã tắt chuẩn hóa ký hiệu, áp dụng từ câu tiếp theo.");
+  });
   els.phoneticAddBtn.addEventListener("click", function () {
     var term = els.phoneticTerm.value.trim().toLowerCase();
     var reading = els.phoneticReading.value.trim();
@@ -1770,7 +1928,7 @@ function newId() {
     var book = {
       id: newId(), title: title, text: text,
       position: 0, speed: 1, pitch: 1, voiceURI: "",
-      mixedMode: "phonetic", enVoiceURI: "", prosodyLevel: "light",
+      mixedMode: "phonetic", enVoiceURI: "", prosodyLevel: "light", normalizeSpeech: true,
       bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
     };
     store.saveBook(book).then(function () {
@@ -1822,6 +1980,7 @@ function newId() {
           mixedMode: b.mixedMode || "phonetic",
           enVoiceURI: b.enVoiceURI || "",
           prosodyLevel: b.prosodyLevel || "light",
+          normalizeSpeech: b.normalizeSpeech !== false,
           bookmarks: Array.isArray(b.bookmarks) ? b.bookmarks : [],
           createdAt: b.createdAt || Date.now(), updatedAt: Date.now()
         };
