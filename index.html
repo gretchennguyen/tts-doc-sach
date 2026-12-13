@@ -220,6 +220,35 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
     <select id="voiceSelect"></select>
     <p class="note" id="voiceHint"></p>
 
+    <label for="mixedModeSelect">Thuật ngữ ngoại ngữ trong văn tiếng Việt</label>
+    <select id="mixedModeSelect">
+      <option value="phonetic">Giọng Việt + phiên âm thuật ngữ (khuyên dùng — AI đọc “ây ai”)</option>
+      <option value="native">Chuyển giọng bản ngữ cho cụm ngoại ngữ</option>
+      <option value="off">Tắt — đọc nguyên văn bằng một giọng</option>
+    </select>
+    <p class="note">Phiên âm chỉ áp dụng vào chuỗi đọc, chữ hiển thị vẫn nguyên văn 100%.</p>
+    <label for="enVoiceSelect">Giọng tiếng Anh (cho chế độ chuyển giọng bản ngữ)</label>
+    <select id="enVoiceSelect"></select>
+    <p class="note" id="enVoiceHint"></p>
+
+    <label for="prosodySelect">Ngữ điệu tự nhiên (giọng Việt bớt đều đều)</label>
+    <select id="prosodySelect">
+      <option value="light">Nhẹ — khuyên dùng</option>
+      <option value="medium">Vừa — rõ ngữ điệu hơn</option>
+      <option value="off">Tắt — đọc phẳng như cũ</option>
+    </select>
+    <p class="note">Ngữ điệu được tạo bằng cách tách mệnh đề và biến thiên nhẹ cao độ/tốc độ theo dấu câu: câu hỏi nhích giọng lên cuối câu, cảm thán nhanh và cao hơn, dấu ba chấm chậm lại. Nói thật: ngữ điệu như người thật cần giọng TTS neural trên đám mây — đó là giai đoạn sau; bản này làm giọng trên máy bớt phẳng trong giới hạn của nó.</p>
+    <p class="note"><strong>Mẹo giọng hay hơn:</strong> iPhone: Cài đặt → Trợ năng → Nội dung đọc → Giọng nói → Tiếng Việt, tải bản nâng cao (Enhanced/Premium) nếu có. Android: cài/cập nhật Speech Services by Google rồi tải giọng tiếng Việt chất lượng cao trong cài đặt Chuyển văn bản thành giọng nói.</p>
+
+    <h3>Từ điển phiên âm của bạn</h3>
+    <p class="note">Tự thêm cách đọc cho từ riêng; từ điển của bạn thắng từ điển tích hợp và áp dụng ngay từ câu tiếp theo.</p>
+    <div class="row">
+      <input type="text" id="phoneticTerm" placeholder="Từ (ví dụ: Gretchen)" aria-label="Từ cần phiên âm">
+      <input type="text" id="phoneticReading" placeholder="Cách đọc (ví dụ: grét chần)" aria-label="Cách đọc">
+      <button id="phoneticAddBtn" type="button">Thêm / cập nhật</button>
+    </div>
+    <div id="phoneticList"></div>
+
     <label for="speedRange">Tốc độ: <span class="setting-value" id="speedValue">1.0×</span></label>
     <input type="range" id="speedRange" min="0.5" max="2.5" step="0.1" value="1">
     <label for="pitchRange">Cao độ giọng: <span class="setting-value" id="pitchValue">1.0</span></label>
@@ -407,6 +436,467 @@ function detectLanguage(text) {
   if (frWords >= 6 || (frWords >= 3 && frMarks >= 2)) return "fr";
   return "en";
 }
+// ===== Mixed-language runs (code-switching) =====
+// Split one sentence into [{text, lang}] runs so foreign terms inside
+// Vietnamese text (AI, LLM, TikTok...) are spoken by a native voice
+// instead of being read with Vietnamese phonetics. Runs joined together
+// reproduce the sentence exactly — nothing is dropped or rewritten.
+function wordSet(list) {
+  var o = {};
+  list.split(/\s+/).forEach(function (w) { if (w) o[w] = 1; });
+  return o;
+}
+// Common English / tech terms Vietnamese speakers code-switch with.
+var EN_TERMS = wordSet(
+  "ai app video online website email file link code prompt token credit workflow script shot scene trailer demo poster channel content marketing brand studio film animation concept design render upload download share comment view follow live stream podcast blog vlog zoom keyframe storyboard deadline feedback meeting team leader startup software hardware data server cloud account password user smartphone laptop camera photo music song book story character voice text speech language model system platform " +
+  "internet web page site blog post story reel short clip edit editor editing timeline frame effect filter background foreground layout font color colour image picture audio sound record recording mic microphone speaker headphone screen display keyboard mouse battery charger wifi bluetooth usb hdmi pdf word excel powerpoint drive folder document download upload install update upgrade version beta alpha release feature bug fix test testing debug deploy hosting domain server client browser chrome safari firefox android windows macos linux ios " +
+  "business company office project product service customer client partner manager director ceo cfo marketing sales revenue profit budget cost price market target audience community group member admin moderator owner founder investor funding pitch deck slide presentation report plan strategy goal task job work career skill training course lesson class student teacher school university college degree certificate " +
+  "hello hi thanks thank please sorry yes no ok okay welcome goodbye morning afternoon evening night today tomorrow yesterday week month year time day hour minute second " +
+  "machine learning deep neural network artificial intelligence chat bot chatbot generative prompt engineering dataset training inference algorithm programming developer coding javascript python java html css api sdk ui ux interface experience research science technology digital virtual reality augmented metaverse game gaming player level score win lose play playing " +
+  "social media network follower subscriber like subscribe notification message chat call video-call livestream trending viral hashtag caption subtitle dubbing voiceover soundtrack playlist album artist singer actor actress director producer writer author reader novel chapter episode season series movie cinema theater theatre concert festival award prize winner contest competition challenge event show performance stage " +
+  "home house room door window table chair bed kitchen garden street road bridge city country world travel hotel flight ticket passport visa tour guide map location address phone number " +
+  "love happy sad angry afraid beautiful good bad great amazing wonderful important different difficult easy hard simple complex special normal popular famous new old young big small large long short high low fast slow early late first last next other another same " +
+  "make take get go come see know think say tell ask work play read write speak listen watch look feel try leave call keep let begin seem help talk turn start show hear run move live bring happen stand lose pay meet continue set learn change lead understand follow stop create speak allow add spend grow open walk win teach offer remember consider appear buy wait serve die send build stay fall cut reach kill remain suggest raise pass sell require report decide pull return explain hope develop carry break receive agree support hit produce eat cover catch draw choose cause point listen realize place close involve seek throw fit reply raise pass sell require report decide pull " +
+  "the of and a an to in is are was were be been being have has had do does did will would shall should can could may might must i you he she it we they me him her us them my your his its our their mine yours hers ours theirs this that these those who whom whose which what where when why how all any both each few more most other some such no nor not only own same so than too very just because but if or as until while although though since unless whereas " +
+  "about above across after against along among around at before behind below beneath beside between beyond by down during except for from inside into like near off on onto out outside over past through throughout to toward towards under until upon with within without according instead besides meanwhile otherwise therefore however moreover furthermore nevertheless nonetheless consequently finally first second third " +
+  "one two three four five six seven eight nine ten eleven twelve hundred thousand million billion " +
+  "breaking news update latest top best free pro premium plus max mini ultra lite smart super ultra hyper mega micro macro auto manual digital online offline remote local global national international personal public private secret open closed full empty ready available possible impossible necessary important available"
+);
+// Brands / proper nouns read in English even when written plain.
+var EN_BRANDS = wordSet(
+  "github capcut tiktok youtube facebook instagram substack linkedin iphone ipad macbook imac airpods runway seedance kling happywan muse chatgpt gemini claude elevenlabs netflix google apple microsoft openai meta paris london newyork hollywood broadway samsung android windows spotify twitter telegram whatsapp pinterest reddit discord notion figma canva photoshop premiere higgsfield minimax hailuo pixverse midjourney gretchen rin yigal codex gmail outlook yahoo amazon ebay shopee lazada grab uber airbnb booking agoda wikipedia youtube shorts reels stories"
+);
+// Unaccented Vietnamese: never flip these to English on their own.
+var VI_UNACCENTED = wordSet(
+  "ai la cua va trong khong duoc nguoi mot cac cho den nay do khi thi da se dang cung nhu ve tren duoi sau truoc rat nhieu it hon nhat minh ban toi anh chi em ong ba co chu bac ngay dem nam thang tuan gio phut giay sach doc nghe noi viet lam di o nha duong pho thanh tinh nuoc hom truong hoc roi xong chua co khong phai la gi sao the nao dau day kia ay nay do kia ay " +
+  "cha me con cai vo chong gia dinh ban be thay giao hoc sinh sinh vien bac si benh vien cho sieu thi cua hang quan an uong ca phe tra sua banh com pho bun mi xoi chao canh rau thit ca tom ga vit heo bo " +
+  "troi mua nang gio may song nui bien ho rung cay hoa la co xanh do vang trang den nau hong tim cam xam " +
+  "lon nho cao thap dai ngan nhanh cham manh yeu dep xau tot te hay do moi cu tre gia giau ngheo vui buon kho suong met dau om benh khoe " +
+  "di dung ngoi nam chay nhay boi bay lai xe tau may bay thuyen ghe cau duong sat san bay ben xe ga " +
+  "yeu thuong ghet nho quen biet hieu nghi tin muon can phai nen hay dung hay lam noi ke hoi tra loi cuoi khoc hat mua ve choi hoc day thi kiem tra " +
+  "nguyen tran le pham hoang vu dang bui do ho ngo duong ly dinh trinh luong phan truong mai doan ta tang ha chau lam vo phung quach nghiem thai on to vien " +
+  "ha noi sai gon hue da nang can tho hai phong quang ninh nghe an thanh hoa khanh hoa lam dong dong nai binh duong long an tien giang ben tre vinh long an giang kien giang ca mau soc trang bac lieu tra vinh " +
+  "viet nam trung quoc han quoc nhat ban thai lan lao cam pu chia my anh phap duc nga uc canada singapore ma lai in do ne pa ki tan " +
+  "xin chao cam on tam biet hen gap lai chuc mung nam moi sinh nhat hanh phuc suc khoe thanh cong may man binh an so an in on ma ca ta tu le can may day long ring sing king thing bring string spring hang sang trang vang xanh danh thanh tinh binh dinh linh minh sinh kinh vinh thinh trinh huynh quynh tuyen nguyen khuyen thuyen duyen quyen huyen luyen chuyen truyen tuyet duyet nguyet quyet thuyet qua lai len xuong vao ra toi lui ngang theo cung voi bang ngoai giua ben canh gan xa quanh khap noi cho nao luc nao bay gio hom qua ngay mai tuan sau thang truoc nam ngoai"
+);
+// Vietnamese acronyms that must stay Vietnamese.
+var VI_ACRONYMS = wordSet("vn tphcm ubnd hdnd nxb ts pgs gs ths bs ks cn dh cd thpt thcs th tieu hoc dai hoc cao dang trung hoc pho thong co so vat chat giao duc dao tao khoa hoc cong nghe thong tin truyen thong van hoa the thao du lich nong nghiep cong nghiep xay dung giao thong van tai y te lao dong thuong binh xa hoi tai chinh ngan hang nha nuoc quoc hoi chinh phu thu tuong chu tich bi thu dang doan hoi lien doan tong lien doan mat tran to quoc");
+var FR_TERMS = wordSet("bonjour merci monsieur madame mademoiselle oui non tres bienvenue au revoir sil vous plait etre avoir faire aller venir voir savoir pouvoir vouloir devoir falloir les des une est dans qui pour avec sur plus aux du au et de je tu il elle nous vous ils elles ce cette ces mon ma mes ton ta tes son sa ses notre votre leur leurs mais ou donc car ni que quoi dont ou quand comment pourquoi combien merci beaucoup toujours jamais souvent parfois deja encore aussi tres trop peu assez bien mal mieux moins autant comme chez entre vers depuis pendant avant apres contre sans sous dessus dessous dedans dehors ici la loin pres bonjour bonsoir bonne nuit bonne journee joyeux anniversaire felicitations enchanté enchantée");
+
+function hasViMarks(w) {
+  return /[ăâđêôơưĂÂĐÊÔƠƯ]/.test(w) ||
+    /[ảãạằắẳẵặầấẩẫậẻẽẹềếểễệỉĩịỏõọồốổỗộờớởỡợủũụừứửữựỳýỷỹỵẢÃẠẰẮẲẴẶẦẤẨẪẬẺẼẸỀẾỂỄỆỈĨỊỎÕỌỒỐỔỖỘỜỚỞỠỢỦŨỤỪỨỬỮỰỲÝỶỸỴ]/.test(w);
+}
+function hasFrMarks(w) { return /[àçèëîïùûüÿœæÀÇÈËÎÏÙÛÜŸŒÆ]/.test(w); }
+function isRomanNumeral(w) {
+  return /^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(w) && w.length > 0;
+}
+
+// Classify a single word token; returns "vi"|"en"|"fr"|"zh"|null (unknown ASCII).
+function classifyWord(word, mainLang) {
+  if (/[\u4e00-\u9fff]/.test(word)) return "zh";
+  if (hasViMarks(word)) return "vi";
+  var lower = word.toLowerCase();
+  if (/[^\x00-\x7F]/.test(word)) {
+    // Accented word without Vietnamese-specific marks (và, này, mình,
+    // café...): trust the sentence's main language.
+    if (mainLang === "vi") return "vi";
+    if (mainLang === "fr" || hasFrMarks(word)) return "fr";
+    return mainLang;
+  }
+  if (!/^[A-Za-z][A-Za-z'’\-]*$/.test(word)) return null;
+  // CamelCase brands: GitHub, CapCut, TikTok, iPhone, HappyWan...
+  if (/[a-z][A-Z]/.test(word) || /^[a-z]+[A-Z]/.test(word)) return "en";
+  var isAllCaps = word.length >= 2 && word === word.toUpperCase() && /[A-Z]/.test(word);
+  if (isAllCaps) {
+    if (VI_ACRONYMS[lower]) return "vi";
+    if (isRomanNumeral(word) && mainLang === "vi") return "vi";
+    return "en"; // AI, LLM, TTS, PWA, API, CEO...
+  }
+  if (EN_BRANDS[lower]) return "en";
+  if (VI_UNACCENTED[lower] && mainLang !== "en") {
+    // "ai" lowercase = Vietnamese "who"; only ALL-CAPS AI is English.
+    // A few dictionary words double as unaccented Vietnamese; the
+    // Vietnamese reading wins inside Vietnamese text.
+    if (!(EN_TERMS[lower] && lower !== "ai" && lower !== "song" && lower !== "la" && lower !== "co" && lower !== "do" && lower !== "an" && lower !== "in" && lower !== "on" && lower !== "ma" && lower !== "ba" && lower !== "ca" && lower !== "ta" && lower !== "di" && lower !== "ve" && lower !== "se" && lower !== "da" && lower !== "tu" && lower !== "ho" && lower !== "le" && lower !== "my" && lower !== "us" && lower !== "so" && lower !== "no" && lower !== "be" && lower !== "me" && lower !== "we" && lower !== "he" && lower !== "it" && lower !== "or" && lower !== "as" && lower !== "at" && lower !== "by" && lower !== "go" && lower !== "up" && lower !== "am" && lower !== "oh" && lower !== "bring" && lower !== "can" && lower !== "day" && lower !== "long" && lower !== "may" && lower !== "the" && lower !== "to")) return "vi";
+  }
+  if (EN_TERMS[lower]) return "en";
+  if (FR_TERMS[lower] && mainLang === "fr") return "fr";
+  return null;
+}
+
+function looksEnglishWord(w) {
+  var lower = w.toLowerCase();
+  if (EN_TERMS[lower] || EN_BRANDS[lower]) return true;
+  return /(ing|tion|sion|ness|ment|able|ible|ous|ive|ally|edly|ers|est|ish|ful|less|ship|hood|ance|ence|ists|ism|ity|ies)$/.test(lower) && lower.length >= 5;
+}
+
+// Split a sentence into language runs. mainLang is the sentence/book
+// main language ("vi" default). Joined run texts === sentence exactly.
+function splitLanguageRuns(sentence, mainLang) {
+  var text = String(sentence == null ? "" : sentence);
+  if (!text) return [];
+  mainLang = mainLang || detectLanguage(text);
+  // Tokenize preserving every character.
+  var tokens = [];
+  var re = /[\u4e00-\u9fff]+|[A-Za-zÀ-ỹ]+(?:['’\-][A-Za-zÀ-ỹ]+)*|\d+(?:[.,]\d+)*|\s+|./g;
+  var m;
+  while ((m = re.exec(text)) !== null) tokens.push(m[0]);
+
+  var isWord = function (t) { return /[\u4e00-\u9fff]/.test(t) || /[A-Za-zÀ-ỹ]/.test(t); };
+  var langs = tokens.map(function (t) {
+    return isWord(t) ? classifyWord(t, mainLang) : null;
+  });
+
+  // Multi-word English phrase detection: sequences of ASCII words
+  // separated by single spaces, with no unaccented-Vietnamese word in
+  // them, where at least one word is known English / English-shaped.
+  var isAsciiWord = function (t) { return /^[A-Za-z][A-Za-z'’\-]*$/.test(t); };
+  var i = 0;
+  while (i < tokens.length) {
+    if (!isAsciiWord(tokens[i])) { i++; continue; }
+    var j = i;
+    var seq = [];
+    while (j < tokens.length) {
+      if (isAsciiWord(tokens[j])) { seq.push(j); j++; }
+      else if (tokens[j] === " " && j + 1 < tokens.length && isAsciiWord(tokens[j + 1])) j++;
+      else break;
+    }
+    if (seq.length >= 2 && mainLang !== "en") {
+      var hasViWord = seq.some(function (k) { return VI_UNACCENTED[tokens[k].toLowerCase()] && langs[k] === "vi"; });
+      var knownEn = seq.filter(function (k) { return langs[k] === "en" || looksEnglishWord(tokens[k]); }).length;
+      var unknown = seq.filter(function (k) { return langs[k] === null; });
+      if (!hasViWord && knownEn >= 1 && (knownEn >= Math.ceil(seq.length / 2) || seq.length >= 3)) {
+        unknown.forEach(function (k) { langs[k] = "en"; });
+      }
+    }
+    i = Math.max(j, i + 1);
+  }
+
+  // Unknown words take the main language; neutral tokens (spaces,
+  // punctuation, numbers) follow the preceding run, else main language.
+  var runs = [];
+  var pendingNeutral = "";
+  tokens.forEach(function (t, k) {
+    if (isWord(t)) {
+      var lang = langs[k] || mainLang;
+      if (pendingNeutral) {
+        if (runs.length) runs[runs.length - 1].text += pendingNeutral;
+        else runs.push({ text: pendingNeutral, lang: lang });
+        pendingNeutral = "";
+      }
+      if (runs.length && runs[runs.length - 1].lang === lang) runs[runs.length - 1].text += t;
+      else runs.push({ text: t, lang: lang });
+    } else {
+      pendingNeutral += t;
+    }
+  });
+  if (pendingNeutral) {
+    if (runs.length) runs[runs.length - 1].text += pendingNeutral;
+    else runs.push({ text: pendingNeutral, lang: mainLang });
+  }
+  // Merge neighbours that ended up with the same language.
+  var merged = [];
+  runs.forEach(function (r) {
+    if (merged.length && merged[merged.length - 1].lang === r.lang) merged[merged.length - 1].text += r.text;
+    else merged.push({ text: r.text, lang: r.lang });
+  });
+  return merged.filter(function (r) { return r.text.length > 0; });
+}
+// ===== Phonetic dictionary (Vietnamese voice, correct term sounds) =====
+// Default mode: ONE Vietnamese voice reads the whole sentence; important
+// foreign terms are replaced by Vietnamese phonetic spellings in the
+// SPOKEN string only. Displayed/highlighted text stays 100% verbatim.
+var PHONETIC_DICT = {
+  "llm":"eo eo em","tts":"ti ti ét","pwa":"pi đắp liu ây","api":"ây pi ai",
+  "ceo":"xi i âu","cfo":"xi ép âu","it":"ai ti","ui":"diu ai","ux":"diu ích",
+  "tiktok":"tích tóc","youtube":"diu túp","facebook":"phây búc",
+  "instagram":"in sta gram","capcut":"cáp cắt","github":"gít hắp",
+  "chatgpt":"chát gi pi ti","gpt":"gi pi ti","gemini":"gê mi nai",
+  "claude":"clốt","runway":"rân uây","seedance":"xi đần","kling":"cling",
+  "happywan":"hép pi oan","muse":"miu","substack":"sấp xtắc",
+  "linkedin":"linh in","iphone":"ai phôn","ipad":"ai pát","macbook":"mác búc",
+  "email":"i meo","online":"on lai","offline":"óp lai","website":"quép sai",
+  "deadline":"đét lai","feedback":"phít béc","workflow":"uớc phờ lâu",
+  "prompt":"prom","token":"tâu kần","credit":"crê đít","video":"vi đê ô",
+  "live":"lai","stream":"xtrim","livestream":"lai xtrim","podcast":"pót cát",
+  "vlog":"vờ lóc","blog":"bờ lóc","app":"áp","file":"phai","link":"linh",
+  "code":"cốt","data":"đa ta","server":"xơ vơ","cloud":"clao",
+  "account":"ờ cao","user":"diu zơ","smartphone":"xmác phôn","laptop":"láp tóp",
+  "camera":"ca mê ra","marketing":"ma kế tinh","brand":"bờ ren",
+  "studio":"xtu đi ô","animation":"a ni mây sần","concept":"con xép",
+  "design":"đi zai","render":"ren đơ","upload":"áp lốt","download":"đao lốt",
+  "share":"xe","comment":"com men","view":"viu","follow":"pho lâu",
+  "channel":"chen nồ","content":"con ten","trailer":"trây lơ","demo":"đê mô",
+  "poster":"pô xtơ","script":"xcríp","shot":"xót","scene":"xin",
+  "keyframe":"ki phrêm","storyboard":"xto ri bo","zoom":"zum","team":"tim",
+  "leader":"li đơ","startup":"xtác ắp","software":"xóp ue","hardware":"hát ue",
+  "google":"gu gồ","apple":"áp pồ","microsoft":"mai cờ rô xóp",
+  "openai":"âu pần ây ai","meta":"mê ta","netflix":"nét phờ lích",
+  "elevenlabs":"i lê vần láp","samsung":"xam xung","android":"an đờ roi",
+  "windows":"uin đô","spotify":"xpo ti phai","telegram":"te le gram",
+  "whatsapp":"oát áp","reddit":"rét đít","discord":"đít co","notion":"nâu sần",
+  "figma":"phích ma","canva":"can va","photoshop":"phô tô xốp",
+  "higgsfield":"hích phiu","minimax":"mi ni mắc","hailuo":"hai lu ô",
+  "pixverse":"pích xơ","midjourney":"mít jơ ni","codex":"cô đéc",
+  "internet":"in tơ nét","wifi":"oai phai","bluetooth":"blu tút",
+  "keyboard":"ki bo","mouse":"mao","screen":"xcrin","battery":"bát tơ ri",
+  "charger":"cha jơ","folder":"phâu đơ","document":"đô kiu mần",
+  "install":"in xtôn","update":"áp đết","version":"vơ sần","feature":"phi chơ",
+  "bug":"bấc","test":"tét","debug":"đi bấc","deploy":"đi ploi",
+  "hosting":"hâu xtinh","domain":"đô mên","browser":"brao zơ",
+  "business":"bít nít","company":"căm pơ ni","office":"óp phít",
+  "project":"prô jéc","product":"prô đúc","service":"xơ vít",
+  "customer":"cát xtơ mơ","client":"clai ần","partner":"pát nơ",
+  "manager":"ma ni jơ","director":"đi réc tơ","sales":"xêu","revenue":"re vơ niu",
+  "budget":"bát jít","market":"ma kít","target":"ta ghít","audience":"ô đi ần",
+  "community":"cơ miu ni ti","member":"mem bơ","admin":"át min",
+  "founder":"phao đơ","investor":"in vét xtơ","pitch":"pích","deck":"đéc",
+  "slide":"xlai","presentation":"pre zần tây sần","report":"ri pót",
+  "strategy":"xtra tơ ji","goal":"gôn","task":"tát","job":"jóp",
+  "skill":"xkiu","training":"trây ninh","course":"co","lesson":"le sần",
+  "machine":"mơ xin","learning":"lơ ninh","deep":"đíp","neural":"niu rồ",
+  "network":"nét uớc","artificial":"a ti phi sồ","intelligence":"in te li jần",
+  "chatbot":"chát bót","generative":"je nơ rơ tiv","engineering":"en ji ni ơ ring",
+  "dataset":"đa ta xét","algorithm":"an gô rít","programming":"prô gram minh",
+  "developer":"đi ve lơ pơ","javascript":"ja va xcríp","python":"pai thần",
+  "interface":"in tơ phây","experience":"ích xpi ri ần","research":"ri xớt",
+  "science":"xai ần","technology":"téc nô lô ji","digital":"đi ji tồ",
+  "virtual":"vơ chu ồ","reality":"ri a li ti","game":"ghêm","gaming":"ghê minh",
+  "player":"plây ơ","level":"le vồ","score":"xco","social":"xâu sồ",
+  "media":"mi đi a","follower":"pho lâu ơ","subscriber":"sắp xcrài bơ",
+  "like":"lai","subscribe":"sắp xcrài","notification":"nâu ti phi cây sần",
+  "message":"mét xịt","caption":"cáp sần","subtitle":"sắp tai tồ",
+  "soundtrack":"xao tréc","playlist":"plây lít","album":"an bum",
+  "artist":"a tít","singer":"xinh gơ","actor":"ác tơ","actress":"ác trét",
+  "producer":"prô điêu xơ","writer":"rai tơ","author":"ô thơ","reader":"ri đơ",
+  "novel":"nô vồ","chapter":"cháp tơ","episode":"e pi xốt","season":"xi zần",
+  "series":"xi ri","movie":"mu vi","cinema":"xi nê ma","concert":"con xớt",
+  "festival":"phét ti vồ","award":"ờ uốt","prize":"prai","winner":"uin nơ",
+  "contest":"con tét","competition":"com pơ ti sần","challenge":"cha lân",
+  "event":"i vần","show":"xâu","performance":"pơ pho mần","stage":"xtây",
+  "story":"xto ri","character":"ca ríc tơ","voice":"voi","text":"téc",
+  "speech":"xpích","language":"len guýt","model":"mô đồ","system":"xít tằm",
+  "platform":"plát phom","photo":"phô tô","music":"miu zíc","song":"xong",
+  "book":"búc","edit":"e đít","editor":"e đi tơ","timeline":"tai lai",
+  "frame":"phrêm","effect":"i phéc","filter":"phiu tơ","background":"béc grao",
+  "layout":"lây ao","font":"phon","color":"cơ lơ","colour":"cơ lơ",
+  "image":"i mịt","picture":"pích chơ","audio":"ô đi ô","sound":"xao",
+  "record":"re cót","microphone":"mai cờ rô phôn","speaker":"xpíc cơ",
+  "headphone":"hét phôn","display":"đít plây","meeting":"mi tinh",
+  "hello":"hê lô","thanks":"then","thank":"then","please":"plít",
+  "sorry":"xo ri","welcome":"ueo cằm","goodbye":"gút bai","ok":"âu kê",
+  "okay":"âu kê","yes":"dét","breaking":"brây king","news":"niu",
+  "update":"áp đết","latest":"lây tít","free":"phri","premium":"pri mi ầm",
+  "smart":"xmác","super":"xu pơ","mini":"mi ni","max":"mắc","pro":"prô",
+  "plus":"plớt","ultra":"an tra","lite":"lai","auto":"ô tô","manual":"ma niu ồ",
+  "remote":"ri mâu","local":"lâu cồ","global":"glâu bồ","personal":"pơ xồ nồ",
+  "public":"pắp lích","private":"prai vît","secret":"xi cờ rít","ready":"re đi",
+  "available":"ờ vây lơ bồ","important":"im po tần","different":"đíp phơ rần",
+  "difficult":"đíp phi cồ","easy":"i zi","simple":"xim pồ","complex":"com pléc",
+  "special":"xpé sồ","normal":"no mồ","popular":"pô piu lơ","famous":"phây mớt",
+  "beautiful":"biu ti phồ","amazing":"ờ mây zing","wonderful":"oan đơ phồ",
+  "love":"lớp","happy":"hép pi","sad":"xát","angry":"en gri","afraid":"ờ phrây",
+  "good":"gút","bad":"bát","great":"grây","new":"niu","old":"âu","young":"dâng",
+  "big":"bích","small":"xmô","large":"lát","long":"long","short":"xót",
+  "high":"hai","low":"lâu","fast":"phát","slow":"xlâu","early":"ơ li",
+  "late":"lây","first":"phớt","last":"lát","next":"néc","other":"a đơ",
+  "another":"ờ na đơ","same":"xêm","home":"hôm","house":"hao","room":"rum",
+  "door":"đo","window":"uin đô","table":"tây bồ","chair":"che","bed":"bét",
+  "kitchen":"kít chần","garden":"ga đần","street":"xtrít","road":"râu",
+  "bridge":"brít","city":"xi ti","country":"căn tri","world":"uớc",
+  "travel":"tra vồ","hotel":"hô teo","flight":"phlai","ticket":"tích kít",
+  "passport":"pát po","visa":"vi za","tour":"tua","guide":"gai","map":"máp",
+  "location":"lâu cây sần","address":"ờ rét","phone":"phôn","number":"năm bơ"
+};
+var LETTER_NAMES = {A:"ây",B:"bi",C:"xi",D:"đi",E:"i",F:"ép",G:"gi",H:"hách",I:"ai",J:"giây",K:"kây",L:"eo",M:"em",N:"en",O:"âu",P:"pi",Q:"kiu",R:"a",S:"ét",T:"ti",U:"diu",V:"vi",W:"đắp liu",X:"ích",Y:"oai",Z:"zét"};
+
+function spellAcronym(word) {
+  return word.split("").map(function (ch) {
+    return LETTER_NAMES[ch.toUpperCase()] || ch;
+  }).join(" ");
+}
+
+// Replace important foreign terms with Vietnamese phonetics in the spoken
+// string. personalDict (lowercase term -> reading) wins over built-ins.
+function applyPhonetics(text, personalDict) {
+  var personal = personalDict || {};
+  var src = String(text == null ? "" : text);
+  // Multi-word personal terms first, longest first.
+  var phrases = Object.keys(personal).filter(function (k) { return /\s/.test(k.trim()); })
+    .sort(function (a, b) { return b.length - a.length; });
+  var placeholders = [];
+  phrases.forEach(function (phrase) {
+    var esc = phrase.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+    var re = new RegExp("(^|[^A-Za-zÀ-ỹ])(" + esc + ")(?![A-Za-zÀ-ỹ])", "gi");
+    src = src.replace(re, function (all, pre) {
+      placeholders.push(personal[phrase]);
+      return pre + "\u0001" + (placeholders.length - 1) + "\u0002";
+    });
+  });
+  var out = src.replace(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g, function (word) {
+    var lower = word.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(personal, lower)) return personal[lower];
+    if (word === "AI") return "ây ai"; // lowercase "ai" is Vietnamese "who"
+    if (PHONETIC_DICT[lower]) return PHONETIC_DICT[lower];
+    var isAllCaps = word.length >= 2 && word === word.toUpperCase();
+    if (isAllCaps && !VI_ACRONYMS[lower] && !isRomanNumeral(word)) {
+      return spellAcronym(word);
+    }
+    return word;
+  });
+  return out.replace(/\u0001(\d+)\u0002/g, function (all, n) {
+    return placeholders[Number(n)] || all;
+  });
+}
+
+// ===== Natural prosody for the Vietnamese voice =====
+// Split a sentence into clauses at commas/semicolons/colons/dashes/
+// parentheses/quotes. Joined clauses reproduce the sentence exactly.
+function splitClauses(sentence) {
+  var text = String(sentence == null ? "" : sentence);
+  var clauses = [];
+  var start = 0;
+  var i = 0;
+  var n = text.length;
+  while (i < n) {
+    var ch = text[i];
+    var cut = -1;
+    if (ch === "," || ch === ";" || ch === ":") {
+      cut = i + 1;
+      while (cut < n && text[cut] === " ") cut++;
+    } else if (ch === "—" || ch === "–") {
+      if (i > start) cut = i; // dash begins the next clause
+    } else if (ch === "(" || ch === "“") {
+      if (i > start) cut = i;
+    } else if (ch === ")" || ch === "”") {
+      cut = i + 1;
+      while (cut < n && text[cut] === " ") cut++;
+    } else if (ch === "…") {
+      cut = i + 1;
+      while (cut < n && text[cut] === " ") cut++;
+    } else if (ch === "." && text.slice(i, i + 3) === "...") {
+      cut = i + 3;
+      while (cut < n && text[cut] === " ") cut++;
+    }
+    if (cut > start && cut < n) {
+      clauses.push(text.slice(start, cut));
+      start = cut;
+      i = cut;
+      continue;
+    }
+    i++;
+  }
+  if (start < n) clauses.push(text.slice(start));
+  // Merge very short clauses forward so utterances stay natural.
+  var merged = [];
+  clauses.forEach(function (c) {
+    if (merged.length && merged[merged.length - 1].trim().length < 12) {
+      merged[merged.length - 1] += c;
+    } else merged.push(c);
+  });
+  if (merged.length > 1 && merged[merged.length - 1].trim().length < 8) {
+    merged[merged.length - 2] += merged.pop();
+  }
+  // Long clauses without punctuation: split near the middle so the
+  // pitch contour can still move across the sentence.
+  var out = [];
+  merged.forEach(function (c) {
+    var rest = c;
+    while (rest.length > 55) {
+      var mid = Math.floor(rest.length / 2);
+      var cut = rest.indexOf(" ", mid);
+      if (cut === -1 || cut > rest.length - 20) break;
+      out.push(rest.slice(0, cut + 1));
+      rest = rest.slice(cut + 1);
+    }
+    out.push(rest);
+  });
+  return out.filter(function (c) { return c.length > 0; });
+}
+
+function sentenceType(sentence) {
+  var t = String(sentence || "").trim().replace(/["”’»)\]]+$/, "");
+  if (/\?$/.test(t)) return "question";
+  if (/!$/.test(t)) return "exclamation";
+  if (/(…|\.\.\.)$/.test(t)) return "ellipsis";
+  return "statement";
+}
+
+// Pitch/rate contour for clause i of n. level: "light" | "medium".
+// Returns {rateFactor, pitchOffset, pauseAfterMs} — gentle variation
+// around the user's chosen rate/pitch, never theatrical.
+function clauseContour(clause, i, n, type, level) {
+  var scale = level === "medium" ? 1.6 : 1;
+  var p = n <= 1 ? 1 : i / (n - 1); // 0 start -> 1 end
+  var pitch = 0, rate = 1, pause = 0;
+  if (type === "question") {
+    pitch = (0.02 + 0.08 * p) * scale;      // rises at the end
+    rate = 1 - 0.05 * p * scale;            // slows slightly
+  } else if (type === "exclamation") {
+    pitch = 0.08 * scale;
+    rate = 1 + 0.05 * scale;
+  } else {
+    pitch = (0.06 - 0.12 * p) * scale;      // starts up, settles down
+    rate = 1 + (0.02 - 0.04 * p) * scale;
+  }
+  var trimmed = clause.trim();
+  if (/(…|\.\.\.)\s*$/.test(trimmed) || trimmed.indexOf("…") !== -1) {
+    rate *= 0.88; pitch -= 0.04 * scale; pause = Math.max(pause, 650);
+  }
+  if (/^\(/.test(trimmed)) { pitch -= 0.05 * scale; rate *= 0.97; }
+  if (/[“"]/.test(clause)) pitch += 0.05 * scale; // dialogue voice shift
+  if (/,\s*$/.test(clause)) pause = Math.max(pause, 180);
+  if (/[;:]\s*$/.test(clause)) pause = Math.max(pause, 300);
+  if (/[—–]\s*$/.test(clause)) pause = Math.max(pause, 250);
+  pitch = Math.max(-0.12, Math.min(0.12, pitch));
+  rate = Math.max(0.93, Math.min(1.07, rate));
+  if (i === n - 1) pause = 0; // sentence boundary handled by caller
+  return { rateFactor: rate, pitchOffset: pitch, pauseAfterMs: pause };
+}
+
+// Prepare what will actually be spoken for one sentence.
+// mode: "phonetic" (default) | "native" | "off".
+// prosody: "light" (default in UI) | "medium" | "off".
+// Returns [{text, lang, rateFactor, pitchOffset, pauseAfterMs}] runs;
+// display text is never touched.
+function prepareSpoken(sentence, mode, mainLang, personalDict, prosody) {
+  var text = String(sentence == null ? "" : sentence);
+  mainLang = mainLang || detectLanguage(text);
+  var base;
+  if (mode === "native") base = splitLanguageRuns(text, mainLang);
+  else if (mode === "off" || mainLang !== "vi") base = [{ text: text, lang: mainLang }];
+  else base = [{ text: applyPhonetics(text, personalDict), lang: "vi" }];
+  if (!prosody || prosody === "off") {
+    return base.map(function (r) {
+      return { text: r.text, lang: r.lang, rateFactor: 1, pitchOffset: 0, pauseAfterMs: 0 };
+    });
+  }
+  var type = sentenceType(text);
+  // Expand Vietnamese runs into clauses; foreign native-voice runs
+  // already carry their own intonation, keep them flat.
+  var expanded = [];
+  base.forEach(function (r) {
+    if (r.lang === "vi") {
+      splitClauses(r.text).forEach(function (c) {
+        expanded.push({ text: c, lang: "vi", clause: true });
+      });
+    } else {
+      expanded.push({ text: r.text, lang: r.lang, clause: false });
+    }
+  });
+  var viClauses = expanded.filter(function (r) { return r.clause; });
+  var viIdx = 0;
+  return expanded.map(function (r) {
+    if (!r.clause) {
+      return { text: r.text, lang: r.lang, rateFactor: 1, pitchOffset: 0, pauseAfterMs: 0 };
+    }
+    var c = clauseContour(r.text, viIdx, viClauses.length, type, prosody);
+    viIdx++;
+    return { text: r.text, lang: r.lang, rateFactor: c.rateFactor,
+             pitchOffset: c.pitchOffset, pauseAfterMs: c.pauseAfterMs };
+  });
+}
 // ===== SPLITTER END =====
 
 // ===== Storage: IndexedDB with localStorage fallback =====
@@ -513,6 +1003,8 @@ function newId() {
    "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
    "readerTitle","stats","modeFull","modeBig","textView","bigView","bigSentence",
    "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
+   "mixedModeSelect","enVoiceSelect","enVoiceHint","prosodySelect","phoneticTerm",
+   "phoneticReading","phoneticAddBtn","phoneticList",
    "speedRange","speedValue","pitchRange","pitchValue","sleepSelect","sleepStatus",
    "wakeLockToggle","player","seek","progressPct","progressPos","prevParaBtn",
    "prevBtn","playBtn","playIcon","playLabel","nextBtn","nextParaBtn","repeatBtn",
@@ -532,6 +1024,52 @@ function newId() {
   var sleepEndsAt = 0;
   var saveTimer = null;
   var deferredInstall = null;
+
+  // Personal phonetic dictionary: lowercase term -> reading.
+  // Stored on-device in localStorage; wins over the built-in dictionary.
+  var PHONETIC_LS_KEY = "doc-sach-nguyen-van-phonetic-dict";
+  var personalDict = {};
+  try { personalDict = JSON.parse(localStorage.getItem(PHONETIC_LS_KEY) || "{}") || {}; }
+  catch (e) { personalDict = {}; }
+  function savePersonalDict() {
+    try { localStorage.setItem(PHONETIC_LS_KEY, JSON.stringify(personalDict)); }
+    catch (e) { toast("Không lưu được từ điển phiên âm trên thiết bị này."); }
+  }
+  function renderPhoneticList() {
+    els.phoneticList.innerHTML = "";
+    var terms = Object.keys(personalDict).sort();
+    if (!terms.length) {
+      var p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "Chưa có từ riêng nào — đang dùng từ điển tích hợp (AI → ây ai, TikTok → tích tóc…).";
+      els.phoneticList.appendChild(p);
+      return;
+    }
+    terms.forEach(function (term) {
+      var row = document.createElement("div");
+      row.className = "bookmark-item";
+      var txt = document.createElement("div");
+      txt.className = "bookmark-text";
+      txt.textContent = term + " → " + personalDict[term];
+      var edit = document.createElement("button");
+      edit.type = "button"; edit.textContent = "Sửa";
+      edit.addEventListener("click", function () {
+        els.phoneticTerm.value = term;
+        els.phoneticReading.value = personalDict[term];
+        els.phoneticReading.focus();
+      });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "danger"; del.textContent = "Xóa";
+      del.addEventListener("click", function () {
+        delete personalDict[term];
+        savePersonalDict();
+        renderPhoneticList();
+        toast("Đã xóa “" + term + "” khỏi từ điển của bạn.");
+      });
+      row.appendChild(txt); row.appendChild(edit); row.appendChild(del);
+      els.phoneticList.appendChild(row);
+    });
+  }
 
   function toast(msg) {
     els.toast.textContent = msg;
@@ -617,6 +1155,8 @@ function newId() {
     els.readerTitle.textContent = book.title || "Không tên";
     els.speedRange.value = book.speed || 1;
     els.pitchRange.value = book.pitch || 1;
+    els.mixedModeSelect.value = book.mixedMode || "phonetic";
+    els.prosodySelect.value = book.prosodyLevel || "light";
     updateSpeedPitchLabels();
     populateVoices();
     renderText();
@@ -733,6 +1273,26 @@ function newId() {
     });
     els.voiceSelect.value = selected;
     if (els.voiceSelect.value !== selected) els.voiceSelect.value = "";
+    // English voice selector for native-voice mode.
+    var enSelected = current ? (current.enVoiceURI || "") : "";
+    els.enVoiceSelect.innerHTML = "";
+    var enAuto = document.createElement("option");
+    enAuto.value = "";
+    enAuto.textContent = "Tự động chọn giọng Anh tốt nhất trên máy";
+    els.enVoiceSelect.appendChild(enAuto);
+    voices.filter(function (v) { return /^en\b/i.test(v.lang || ""); })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); })
+      .forEach(function (v) {
+        var opt = document.createElement("option");
+        opt.value = v.voiceURI;
+        opt.textContent = v.name + " (" + v.lang + ")" + (v.default ? " · mặc định" : "");
+        els.enVoiceSelect.appendChild(opt);
+      });
+    els.enVoiceSelect.value = enSelected;
+    if (els.enVoiceSelect.value !== enSelected) els.enVoiceSelect.value = "";
+    var hasEn = voices.some(function (v) { return /^en\b/i.test(v.lang || ""); });
+    els.enVoiceHint.textContent = hasEn ? "" :
+      "Thiết bị chưa có giọng tiếng Anh — ở chế độ chuyển giọng bản ngữ, cụm tiếng Anh vẫn được gắn nhãn en-US để trình duyệt tự chọn giọng gần nhất; chế độ phiên âm giọng Việt không bị ảnh hưởng.";
     updateVoiceHint();
   }
 
@@ -752,13 +1312,43 @@ function newId() {
            voices.find(function (v) { return v.default; }) || voices[0];
   }
 
+  function bestVoiceForLang(lang) {
+    var matches = voices.filter(function (v) {
+      return (v.lang || "").toLowerCase().indexOf(lang) === 0;
+    });
+    if (!matches.length) return null;
+    if (lang === "en") {
+      return matches.find(function (v) { return /^en[-_]us/i.test(v.lang || ""); }) ||
+             matches.find(function (v) { return /^en[-_]gb/i.test(v.lang || ""); }) ||
+             matches.find(function (v) { return v.default; }) || matches[0];
+    }
+    return matches.find(function (v) { return v.default; }) || matches[0];
+  }
+
+  // Voice for one spoken run. Main-language runs respect the user's
+  // chosen voice; foreign runs get a matching native voice, or none
+  // (utterance lang still set) rather than a mismatched voice.
+  function pickVoiceForLang(lang, mainLang) {
+    if (lang === mainLang) return pickVoice();
+    if (lang === "en" && current && current.enVoiceURI) {
+      var chosen = voices.find(function (v) { return v.voiceURI === current.enVoiceURI; });
+      if (chosen) return chosen;
+    }
+    return bestVoiceForLang(lang);
+  }
+
   function updateVoiceHint() {
     if (!current) { els.voiceHint.textContent = ""; return; }
     var lang = detectLanguage(current.text);
     var voice = pickVoice();
+    var mode = current.mixedMode || "phonetic";
+    var modeText = mode === "phonetic" ? " Thuật ngữ ngoại ngữ sẽ đọc phiên âm bằng giọng Việt (AI → ây ai)." :
+      mode === "native" ? " Cụm ngoại ngữ sẽ chuyển sang giọng bản ngữ." :
+      " Đang tắt xử lý thuật ngữ ngoại ngữ.";
     els.voiceHint.textContent = "Văn bản có vẻ là " + langName(lang) + "." +
       (voice ? " Giọng sẽ dùng: " + voice.name + " (" + voice.lang + ")." :
-               " Thiết bị chưa báo giọng nào — hãy bấm Phát thử, hoặc cài giọng trong cài đặt hệ điều hành.");
+               " Thiết bị chưa báo giọng nào — hãy bấm Phát thử, hoặc cài giọng trong cài đặt hệ điều hành.") +
+      modeText;
   }
 
   // ---------- Speech engine ----------
@@ -774,19 +1364,30 @@ function newId() {
       return;
     }
     var token = ++speakToken;
-    var utter = new SpeechSynthesisUtterance(sentences[idx].text);
-    var voice = pickVoice();
-    if (voice) { utter.voice = voice; utter.lang = voice.lang; }
-    else utter.lang = { vi: "vi-VN", en: "en-US", fr: "fr-FR", zh: "zh-CN" }[detectLanguage(current.text)] || "vi-VN";
-    utter.rate = parseFloat(els.speedRange.value) || 1;
-    utter.pitch = parseFloat(els.pitchRange.value) || 1;
-    utter.onend = function () {
-      if (token !== speakToken || !playing || userPaused) return;
+    var mainLang = detectLanguage(current.text);
+    var mode = current.mixedMode || "phonetic";
+    var runs = prepareSpoken(sentences[idx].text, mode, mainLang, personalDict,
+      current.prosodyLevel || "light")
+      .filter(function (r) { return r.text.trim().length > 0; });
+    if (!runs.length) runs = [{ text: sentences[idx].text, lang: mainLang }];
+    highlight(true);
+    updateMediaSession();
+    speakRun(runs, 0, mainLang, token, false);
+  }
+
+  function speakRun(runs, runIdx, mainLang, token, retried) {
+    if (token !== speakToken || !playing || userPaused) return;
+    if (runIdx >= runs.length) {
       if (idx < sentences.length - 1) {
+        var paraChanged = sentences[idx + 1].para !== sentences[idx].para;
         idx++;
         highlight(true);
         savePositionSoon();
-        speakCurrent();
+        if (paraChanged && (current.prosodyLevel || "light") !== "off") {
+          setTimeout(function () {
+            if (token === speakToken && playing && !userPaused) speakCurrent();
+          }, 700); // longer breath at a new paragraph
+        } else speakCurrent();
       } else {
         playing = false;
         setPlayUi(false);
@@ -794,15 +1395,36 @@ function newId() {
         savePositionSoon();
         toast("Đã nghe hết cuốn này.");
       }
+      return;
+    }
+    var run = runs[runIdx];
+    var utter = new SpeechSynthesisUtterance(run.text);
+    var voice = pickVoiceForLang(run.lang, mainLang);
+    if (voice) { utter.voice = voice; utter.lang = voice.lang; }
+    else utter.lang = { vi: "vi-VN", en: "en-US", fr: "fr-FR", zh: "zh-CN" }[run.lang] || "vi-VN";
+    utter.rate = Math.max(0.4, Math.min(2.7,
+      (parseFloat(els.speedRange.value) || 1) * (run.rateFactor || 1)));
+    utter.pitch = Math.max(0.5, Math.min(1.6,
+      (parseFloat(els.pitchRange.value) || 1) + (run.pitchOffset || 0)));
+    utter.onend = function () {
+      if (token !== speakToken || !playing || userPaused) return;
+      if (run.pauseAfterMs) {
+        setTimeout(function () {
+          if (token === speakToken && playing && !userPaused) {
+            speakRun(runs, runIdx + 1, mainLang, token, false);
+          }
+        }, run.pauseAfterMs);
+      } else speakRun(runs, runIdx + 1, mainLang, token, false);
     };
     utter.onerror = function (ev) {
       if (token !== speakToken) return;
       if (ev.error === "interrupted" || ev.error === "canceled") return;
-      // Skip nothing silently: retry the same sentence once, then stop loudly.
-      if (!utter._retried) {
-        utter._retried = true;
+      // Skip nothing silently: retry the same run once, then stop loudly.
+      if (!retried) {
         setTimeout(function () {
-          if (token === speakToken && playing && !userPaused) speakCurrent();
+          if (token === speakToken && playing && !userPaused) {
+            speakRun(runs, runIdx, mainLang, token, true);
+          }
         }, 400);
       } else {
         playing = false;
@@ -810,9 +1432,7 @@ function newId() {
         toast("Giọng đọc gặp lỗi (" + ev.error + "). Hãy thử đổi giọng rồi bấm Phát.");
       }
     };
-    highlight(true);
     speechSynthesis.speak(utter);
-    updateMediaSession();
   }
 
   function startPlaying() {
@@ -1049,6 +1669,36 @@ function newId() {
     updateVoiceHint();
     toast("Giọng mới sẽ áp dụng từ câu tiếp theo.");
   });
+  els.mixedModeSelect.addEventListener("change", function () {
+    if (!current) return;
+    current.mixedMode = els.mixedModeSelect.value || "phonetic";
+    store.saveBook(current);
+    updateVoiceHint();
+    toast("Chế độ mới sẽ áp dụng từ câu tiếp theo.");
+  });
+  els.enVoiceSelect.addEventListener("change", function () {
+    if (!current) return;
+    current.enVoiceURI = els.enVoiceSelect.value || "";
+    store.saveBook(current);
+    toast("Giọng Anh mới sẽ áp dụng từ câu tiếp theo.");
+  });
+  els.prosodySelect.addEventListener("change", function () {
+    if (!current) return;
+    current.prosodyLevel = els.prosodySelect.value || "light";
+    store.saveBook(current);
+    toast("Ngữ điệu mới sẽ áp dụng từ câu tiếp theo.");
+  });
+  els.phoneticAddBtn.addEventListener("click", function () {
+    var term = els.phoneticTerm.value.trim().toLowerCase();
+    var reading = els.phoneticReading.value.trim();
+    if (!term || !reading) { toast("Hãy nhập cả từ và cách đọc."); return; }
+    personalDict[term] = reading;
+    savePersonalDict();
+    renderPhoneticList();
+    els.phoneticTerm.value = "";
+    els.phoneticReading.value = "";
+    toast("Đã lưu “" + term + " → " + reading + "”, áp dụng từ câu tiếp theo.");
+  });
   els.wakeLockToggle.addEventListener("change", function () {
     if (els.wakeLockToggle.checked && playing) requestWakeLockIfWanted();
     if (!els.wakeLockToggle.checked) releaseWakeLock();
@@ -1120,6 +1770,7 @@ function newId() {
     var book = {
       id: newId(), title: title, text: text,
       position: 0, speed: 1, pitch: 1, voiceURI: "",
+      mixedMode: "phonetic", enVoiceURI: "", prosodyLevel: "light",
       bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
     };
     store.saveBook(book).then(function () {
@@ -1168,6 +1819,9 @@ function newId() {
           position: b.position || 0,
           speed: b.speed || 1, pitch: b.pitch || 1,
           voiceURI: b.voiceURI || "",
+          mixedMode: b.mixedMode || "phonetic",
+          enVoiceURI: b.enVoiceURI || "",
+          prosodyLevel: b.prosodyLevel || "light",
           bookmarks: Array.isArray(b.bookmarks) ? b.bookmarks : [],
           createdAt: b.createdAt || Date.now(), updatedAt: Date.now()
         };
@@ -1220,6 +1874,7 @@ function newId() {
     els.voiceHint.textContent = "Trình duyệt này không hỗ trợ đọc giọng nói (speechSynthesis). Hãy thử Chrome, Edge hoặc Safari mới.";
   }
   updateDraftCount();
+  renderPhoneticList();
   store.load().then(function () {
     renderLibrary();
     if (store.books.length) openBook(store.books[0].id, false);
