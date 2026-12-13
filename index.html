@@ -85,6 +85,25 @@ button:disabled{opacity:.45;cursor:default}
 .book-sub{color:var(--muted);font-size:.88rem}
 #readerTitle{font-size:1.3rem;margin:0 0 4px;overflow-wrap:anywhere}
 #stats{color:var(--muted);font-size:.93rem;margin:0 0 8px}
+.genre-chip{
+  display:inline-block;padding:5px 12px;border-radius:999px;
+  border:1px solid var(--border);background:var(--surface2);
+  color:var(--text);font-size:.88rem;font-weight:600;margin:2px 0 8px;
+}
+#structurePanel{
+  border:1px solid var(--border);border-radius:12px;
+  background:var(--surface2);padding:10px 12px;margin:10px 0;
+}
+#structurePanel summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+#structureList{max-height:46vh;overflow:auto;margin-top:6px}
+.structure-item{
+  display:flex;gap:10px;align-items:center;width:100%;text-align:left;
+  border:none;background:transparent;border-radius:10px;
+  padding:10px 12px;min-height:52px;
+}
+.structure-item.active{background:var(--highlight);font-weight:700}
+.structure-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.structure-meta{color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 #textView{font-size:1.13rem;line-height:1.85}
 #textView p{margin:0 0 1em}
 .sentence{border-radius:6px;padding:1px 2px;cursor:pointer}
@@ -194,6 +213,15 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
   <section class="card hidden" id="readerCard">
     <h2 id="readerTitle"></h2>
     <p id="stats"></p>
+    <p style="margin:0">
+      <span id="genreChip" class="genre-chip">Loại văn bản: Trung tính · tự động</span>
+      <button id="tocBtn" type="button" class="primary" style="min-height:44px;padding:8px 18px;border-radius:999px">📑 Mục lục</button>
+    </p>
+    <details id="structurePanel">
+      <summary id="structureSummary">Mục lục — chạm một chương/đoạn để nghe ngay từ đó</summary>
+      <p class="note">Ứng dụng tự phân đoạn Phần/Chương/Mục/Cảnh ngay trên máy; văn dài không tiêu đề sẽ được chia đoạn logic và đặt tên theo những chữ đầu. Chạm một mục để nghe từ đó. Nút Đoạn trước/Đoạn sau cạnh nút Phát, hoặc phím Shift + ←/→, để chuyển đoạn.</p>
+      <div id="structureList"></div>
+    </details>
     <div class="mode-toggle" role="group" aria-label="Chế độ xem">
       <button id="modeFull" type="button" aria-pressed="true">Xem toàn văn</button>
       <button id="modeBig" type="button" aria-pressed="false">Câu hiện tại (chữ lớn)</button>
@@ -238,6 +266,25 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
       <option value="off">Tắt — đọc phẳng như cũ</option>
     </select>
     <p class="note">Ngữ điệu được tạo bằng cách tách mệnh đề và biến thiên nhẹ cao độ/tốc độ theo dấu câu: câu hỏi nhích giọng lên cuối câu, cảm thán nhanh và cao hơn, dấu ba chấm chậm lại. Nói thật: ngữ điệu như người thật cần giọng TTS neural trên đám mây — đó là giai đoạn sau; bản này làm giọng trên máy bớt phẳng trong giới hạn của nó.</p>
+
+    <label for="genreSelect">Loại văn bản &amp; biểu cảm theo thể loại</label>
+    <select id="genreSelect">
+      <option value="auto">Tự động nhận diện (khuyên dùng)</option>
+      <option value="fiction">Truyện / tiểu thuyết — biểu cảm rộng, thoại rõ nhịp</option>
+      <option value="poetry">Thơ — chậm hơn, lặng ở cuối dòng thơ</option>
+      <option value="news">Tin tức / báo cáo — đều, hơi nhanh, ít uốn giọng</option>
+      <option value="academic">Học thuật / tài liệu — đĩnh đạc, lặng lâu ở tiêu đề</option>
+      <option value="letter">Thư / tản văn — ấm, chậm, lặng lâu cuối đoạn</option>
+      <option value="guide">Hướng dẫn / danh sách — rõ từng bước, đọc số thứ tự</option>
+      <option value="neutral">Trung tính — biểu cảm vừa phải</option>
+    </select>
+    <p class="note" id="genreHint"></p>
+    <p class="note">Nhận diện chạy ngay trên máy bằng dấu hiệu hình thức (tỉ lệ hội thoại, dòng thơ ngắn đều, tiêu đề/danh sách, trích dẫn, lời chào thư, mở đầu tin tức) — không qua AI/LLM và không đổi một chữ nào của văn bản. Văn bản trộn thể loại sẽ được nhận diện lại theo từng đoạn cấu trúc và chuyển biểu cảm từ câu tiếp theo, không bao giờ giữa câu. Nếu tắt “Ngữ điệu tự nhiên” ở trên thì biểu cảm theo thể loại cũng tắt theo (đọc phẳng), nhưng nhãn thể loại vẫn hiển thị.</p>
+    <label class="checkline">
+      <input type="checkbox" id="readHeadingsToggle" checked>
+      <span>Đọc tiêu đề chương/mục</span>
+    </label>
+    <p class="note">Khi bật, tiêu đề chương/mục được đọc chậm hơn và lặng một nhịp sau đó. Khi tắt, tiêu đề vẫn nằm trong mục lục để nhảy đoạn nhưng không đọc thành tiếng. Dấu ngắt cảnh *** không bao giờ bị đọc, chỉ tạo khoảng lặng.</p>
     <label class="checkline">
       <input type="checkbox" id="normalizeToggle" checked>
       <span>Đọc trôi như người đọc (chuẩn hóa ký hiệu)</span>
@@ -294,11 +341,11 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
       <span id="progressPos">Câu 0/0</span>
     </div>
     <div class="controls">
-      <button id="prevParaBtn" type="button" aria-label="Đoạn trước">⏮<small>Đoạn</small></button>
+      <button id="prevParaBtn" type="button" aria-label="Đoạn trước" title="Đoạn trước (Shift + ←)">⏮<small>Đoạn trước</small></button>
       <button id="prevBtn" type="button" aria-label="Câu trước">⏪<small>Câu</small></button>
       <button id="playBtn" type="button" aria-label="Phát hoặc tạm dừng"><span id="playIcon">▶</span><small id="playLabel">Phát</small></button>
       <button id="nextBtn" type="button" aria-label="Câu tiếp theo">⏩<small>Câu</small></button>
-      <button id="nextParaBtn" type="button" aria-label="Đoạn tiếp theo">⏭<small>Đoạn</small></button>
+      <button id="nextParaBtn" type="button" aria-label="Đoạn sau" title="Đoạn sau (Shift + →)">⏭<small>Đoạn sau</small></button>
       <button id="repeatBtn" type="button" aria-label="Nghe lại câu hiện tại">🔁<small>Lặp câu</small></button>
       <button id="stopBtn" type="button" aria-label="Dừng hẳn">⏹<small>Dừng</small></button>
     </div>
@@ -416,16 +463,145 @@ function chunkLongSentence(sentence) {
   return chunks;
 }
 
-// Returns [{text, para}] — every character of the normalized text is kept.
+// Raw blocks separated by blank lines, line breaks preserved. The
+// paragraph index of splitText() units aligns with these blocks, which
+// is what per-section genre detection uses.
+function getRawBlocks(text) {
+  return String(text == null ? "" : text)
+    .replace(/\r\n?/g, "\n")
+    .split(/\n[ \t]*\n+/)
+    .map(function (b) { return b.trim(); })
+    .filter(function (b) { return b.length > 0; });
+}
+
+function countWordsIn(s) {
+  var m = String(s || "").trim().match(/\S+/g);
+  return m ? m.length : 0;
+}
+
+function isListLine(line) {
+  return /^\s*(?:[-*+•·▪◦]|\d{1,3}[.)]|Bước\s+\d+\s*[:.)]?|Step\s+\d+\s*[:.)]?)\s+/i.test(line);
+}
+
+function listLineOrdinal(line) {
+  var m = String(line).match(/^\s*(?:Bước|Step)\s+(\d{1,3})\b/i) ||
+          String(line).match(/^\s*(\d{1,3})[.)]\s+/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function isHeadingLine(line) {
+  var t = String(line || "").trim();
+  if (!t || t.length > 90 || countWordsIn(t) > 14) return false;
+  if (/^#{1,6}\s+/.test(t)) return true;
+  if (/^(chương|phần|hồi|mục|bài|cảnh|đoạn|chapter|part|section|scene|act)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) return true;
+  if (/^\d+(?:\.\d+){1,3}\.?\s+[A-ZÀ-Ỹ]/.test(t) && !/[.!?…]$/.test(t)) return true;
+  if (/^\d{1,2}[.)]\s+[A-ZÀ-Ỹ]/.test(t) && !/[.!?…]$/.test(t) &&
+      countWordsIn(t) <= 10) return true;
+  if (/^(?:[IVXLCDM]{1,6}|[A-ZÀ-Ỹ])[.)]\s+[A-ZÀ-Ỹ]/.test(t) &&
+      !/[.!?…]$/.test(t)) return true;
+  var letters = t.replace(/[^A-Za-zÀ-ỹ]/g, "");
+  if (letters.length >= 4 && t === t.toUpperCase() && /[A-ZÀ-Ỹ]/.test(t) &&
+      !/[.!?…]$/.test(t)) return true;
+  return false;
+}
+
+function isDialogueLine(line) {
+  return /^\s*[-–—]\s+\S/.test(line) || /^\s*[“"«]/.test(line);
+}
+
+// Standalone scene-break ornaments: pause only, never read aloud.
+function isSceneBreakText(text) {
+  var t = String(text == null ? "" : text).trim();
+  return /^(\*\s*){3,}$/.test(t) || /^(-\s*){3,}$/.test(t) ||
+    /^(•\s*){3,}$/.test(t) || /^(·\s*){3,}$/.test(t) ||
+    /^(—\s*){2,}$/.test(t) || /^[⁂✦✧❦~]{1,5}$/.test(t);
+}
+
+// A block of short, fairly uniform lines is verse: each line is one
+// reading unit so the voice can breathe at every line end. Dialogue
+// blocks are excluded — they belong to fiction, not poetry.
+function isVerseBlock(lines) {
+  if (lines.length < 4) return false;
+  var words = lines.map(countWordsIn);
+  var avg = words.reduce(function (a, b) { return a + b; }, 0) / words.length;
+  var max = Math.max.apply(null, words);
+  var shortRatio = words.filter(function (w) { return w <= 10; }).length / words.length;
+  var dialogueRatio = lines.filter(isDialogueLine).length / lines.length;
+  var listRatio = lines.filter(isListLine).length / lines.length;
+  var avgChars = lines.reduce(function (a, l) { return a + l.length; }, 0) / lines.length;
+  return avg <= 10.5 && max <= 15 && shortRatio >= 0.75 &&
+         dialogueRatio < 0.4 && listRatio === 0 && avgChars <= 62;
+}
+
+// Returns [{text, para, verseLine?, listItem?, listOrdinal?,
+// ordinalExplicit?, heading?}] — every character of the normalized
+// text is kept; metadata only guides expression, never the display.
 function splitText(text) {
   var out = [];
-  var paras = normalizeParagraphs(text);
-  paras.forEach(function (para, paraIdx) {
-    splitParagraphSentences(para).forEach(function (sentence) {
-      chunkLongSentence(sentence).forEach(function (chunk) {
-        out.push({ text: chunk, para: paraIdx });
+  var blocks = getRawBlocks(text);
+  blocks.forEach(function (block, paraIdx) {
+    var lines = block.split("\n").map(function (l) { return l.trim(); })
+      .filter(function (l) { return l.length > 0; });
+    var listLines = lines.filter(isListLine).length;
+
+    if (lines.length >= 2 && listLines >= 2 && listLines / lines.length >= 0.6) {
+      // List / steps block: one item per list line, continuation lines
+      // fold into the previous item.
+      var items = [];
+      lines.forEach(function (line) {
+        if (isListLine(line) || !items.length) {
+          items.push({ text: line, ordinal: listLineOrdinal(line) });
+        } else {
+          items[items.length - 1].text += " " + line;
+        }
       });
+      items.forEach(function (item, itemIdx) {
+        var chunks = chunkLongSentence(item.text);
+        chunks.forEach(function (chunk, chunkIdx) {
+          out.push({
+            text: chunk, para: paraIdx, listItem: true,
+            listOrdinal: item.ordinal != null ? item.ordinal : itemIdx + 1,
+            ordinalExplicit: item.ordinal != null,
+            listItemEnd: chunkIdx === chunks.length - 1
+          });
+        });
+      });
+      return;
+    }
+
+    if (isVerseBlock(lines)) {
+      lines.forEach(function (line) {
+        chunkLongSentence(line).forEach(function (chunk) {
+          out.push({ text: chunk, para: paraIdx, verseLine: true });
+        });
+      });
+      return;
+    }
+
+    // Prose block, possibly led by / containing heading lines.
+    var prose = [];
+    var flushProse = function () {
+      if (!prose.length) return;
+      var para = prose.join(" ").replace(/\s+/g, " ").trim();
+      prose = [];
+      splitParagraphSentences(para).forEach(function (sentence) {
+        chunkLongSentence(sentence).forEach(function (chunk) {
+          var unit = { text: chunk, para: paraIdx };
+          if (isSceneBreakText(chunk)) unit.sceneBreak = true;
+          out.push(unit);
+        });
+      });
+    };
+    lines.forEach(function (line, lineIdx) {
+      if (lines.length > 1 && isHeadingLine(line) &&
+          (lineIdx === 0 || prose.length === 0)) {
+        flushProse();
+        out.push({ text: line, para: paraIdx, heading: true });
+      } else {
+        prose.push(line);
+      }
     });
+    flushProse();
   });
   return out;
 }
@@ -985,29 +1161,603 @@ function normalizeSpeechText(text, mainLang) {
   return s.trim();
 }
 
+// ===== Text-genre detection + expression profiles =====
+// Local heuristics only — no LLM, no text change. The classifier looks
+// at dialogue ratio, line/sentence shape, punctuation density,
+// headings/lists, and genre marker phrases. Low confidence falls back
+// to "neutral". A profile only bends rate/pitch/pauses inside the
+// existing safe caps; the user's chosen speed stays the base.
+var GENRE_LABELS = {
+  fiction: "Truyện / tiểu thuyết",
+  poetry: "Thơ",
+  news: "Tin tức / báo cáo",
+  academic: "Học thuật / tài liệu",
+  letter: "Thư / tản văn",
+  guide: "Hướng dẫn / danh sách",
+  neutral: "Trung tính"
+};
+var GENRE_KEYS = ["fiction", "poetry", "news", "academic", "letter", "guide", "neutral"];
+
+// rate: light multiplier on the user's speed. amp: contour amplitude.
+// pauseScale: clause-pause multiplier. *Pause: milliseconds.
+var GENRE_PROFILES = {
+  fiction:  { rate: 1.00, amp: 1.35, pitchBase: 0.010, pauseScale: 1.35,
+              sentencePause: 320, paraPause: 900, dialoguePause: 420,
+              linePause: 500, itemPause: 500, headingPause: 800, chapterPause: 2100, scenePause: 1650, sectionPause: 1200 },
+  poetry:   { rate: 0.90, amp: 0.65, pitchBase: -0.010, pauseScale: 1.50,
+              sentencePause: 450, paraPause: 1150, dialoguePause: 400,
+              linePause: 680, itemPause: 500, headingPause: 900, chapterPause: 2300, scenePause: 1800, sectionPause: 1400 },
+  news:     { rate: 1.04, amp: 0.45, pitchBase: 0, pauseScale: 0.65,
+              sentencePause: 140, paraPause: 450, dialoguePause: 220,
+              linePause: 300, itemPause: 350, headingPause: 600, chapterPause: 1300, scenePause: 1050, sectionPause: 800 },
+  academic: { rate: 0.97, amp: 0.70, pitchBase: -0.010, pauseScale: 1.30,
+              sentencePause: 420, paraPause: 1000, dialoguePause: 320,
+              linePause: 450, itemPause: 550, headingPause: 950, chapterPause: 2200, scenePause: 1750, sectionPause: 1350 },
+  letter:   { rate: 0.95, amp: 0.90, pitchBase: -0.015, pauseScale: 1.40,
+              sentencePause: 460, paraPause: 1250, dialoguePause: 400,
+              linePause: 550, itemPause: 500, headingPause: 850, chapterPause: 2400, scenePause: 1900, sectionPause: 1500 },
+  guide:    { rate: 0.98, amp: 0.60, pitchBase: 0, pauseScale: 1.45,
+              sentencePause: 350, paraPause: 850, dialoguePause: 300,
+              linePause: 450, itemPause: 720, headingPause: 900, chapterPause: 2000, scenePause: 1600, sectionPause: 1200 },
+  neutral:  { rate: 1.00, amp: 1.00, pitchBase: 0, pauseScale: 1.00,
+              sentencePause: 220, paraPause: 700, dialoguePause: 320,
+              linePause: 450, itemPause: 500, headingPause: 750, chapterPause: 1800, scenePause: 1450, sectionPause: 1050 }
+};
+
+function genreLabel(genre) {
+  return GENRE_LABELS[genre] || GENRE_LABELS.neutral;
+}
+
+// Manual override ("auto" or a genre key) always wins over detection.
+function resolveGenre(override, detected) {
+  if (override && override !== "auto" && GENRE_PROFILES[override]) return override;
+  if (detected && GENRE_PROFILES[detected]) return detected;
+  return "neutral";
+}
+
+function countPhrases(lowerText, phrases) {
+  var total = 0;
+  phrases.forEach(function (p) {
+    var idx = 0;
+    while (true) {
+      idx = lowerText.indexOf(p, idx);
+      if (idx === -1) break;
+      total++;
+      idx += p.length;
+    }
+  });
+  return total;
+}
+
+function analyzeGenreFeatures(text) {
+  var raw = String(text == null ? "" : text);
+  var lower = raw.toLowerCase();
+  var lines = raw.replace(/\r\n?/g, "\n").split("\n")
+    .map(function (l) { return l.trim(); })
+    .filter(function (l) { return l.length > 0; });
+  var words = countWordsIn(raw);
+  var units = splitText(raw);
+  var sentenceWords = units.map(function (u) { return countWordsIn(u.text); })
+    .filter(function (w) { return w > 0; });
+  var avgSentenceWords = sentenceWords.length
+    ? sentenceWords.reduce(function (a, b) { return a + b; }, 0) / sentenceWords.length : 0;
+  var lineWords = lines.map(countWordsIn);
+  var avgLineWords = lineWords.length
+    ? lineWords.reduce(function (a, b) { return a + b; }, 0) / lineWords.length : 0;
+  var lineMean = avgLineWords;
+  var lineVar = lineWords.length
+    ? lineWords.reduce(function (a, w) { return a + (w - lineMean) * (w - lineMean); }, 0) / lineWords.length : 0;
+  var lineCv = lineMean > 0 ? Math.sqrt(lineVar) / lineMean : 1;
+  var per100 = function (n) { return words > 0 ? (n / words) * 100 : 0; };
+
+  var dialogueLines = lines.filter(isDialogueLine).length;
+  var quoteMarks = (raw.match(/[“«]/g) || []).length +
+    Math.floor((raw.match(/"/g) || []).length / 2);
+  var speechVerbs = countPhrases(lower, [
+    "nói", "hỏi", "đáp", "thì thầm", "kêu lên", "hét", "cười", "gật đầu",
+    "bảo", "thưa", "gọi", "trả lời", "lẩm bẩm", "thốt", "ngắt lời",
+    "said", "asked", "replied", "whispered", "cried"
+  ]);
+  var excl = (raw.match(/!/g) || []).length;
+  var quest = (raw.match(/\?/g) || []).length;
+  var ellipsis = (raw.match(/…|\.\.\./g) || []).length;
+  var headingLines = lines.filter(isHeadingLine).length;
+  var listLines = lines.filter(isListLine).length;
+  var stepNumbers = [];
+  lines.forEach(function (l) {
+    var o = listLineOrdinal(l);
+    if (o != null) stepNumbers.push(o);
+  });
+  var inlineSteps = (raw.match(/(?:^|\s)(?:bước\s+)?\d{1,2}[.)]\s+[A-ZÀ-Ỹ]/gi) || []).length;
+  var citations = (raw.match(/\([^)]{0,60}\b(19|20)\d{2}\b[^)]*\)/g) || []).length +
+    (raw.match(/\[\d{1,3}\]/g) || []).length;
+  var stats = (raw.match(/\d+(?:[.,]\d+)?\s*%/g) || []).length +
+    (raw.match(/\bp\s*[<=>]\s*0[.,]\d+/gi) || []).length;
+  var numbers = (raw.match(/\d+(?:[.,]\d+)?/g) || []).length;
+
+  var academicMarkers = countPhrases(lower, [
+    "nghiên cứu", "phân tích", "kết quả", "phương pháp", "dữ liệu",
+    "giả thuyết", "kết luận", "tài liệu tham khảo", "trích dẫn",
+    "thuật ngữ", "khái niệm", "lý thuyết", "mô hình", "khảo sát",
+    "mẫu nghiên cứu", "biến số", "tương quan", "ý nghĩa thống kê",
+    "et al", "theo tác giả", "học thuyết", "luận văn", "chuyên khảo",
+    "research", "analysis", "methodology", "hypothesis", "conclusion"
+  ]);
+  var letterMarkers = countPhrases(lower, [
+    "kính gửi", "thân ái", "thương mến", "thân mến", "kính chào",
+    "trân trọng", "tái bút", "mong thư", "viết thư", "lá thư",
+    "chúc bạn", "chúc anh", "chúc chị", "chúc em", "ký tên",
+    "dear ", "yours sincerely", "best regards", "p.s."
+  ]);
+  var letterGreeting = /(^|\n)\s*(kính gửi|thân ái|thương mến|thân mến|gửi\s+\S+|dear\s+\S+)/i.test(raw) ? 1 : 0;
+  var letterClosing = /(thân ái|thương mến|trân trọng|kính chào|yours sincerely|best regards)[\s\S]{0,120}$/i.test(raw.trim()) ? 1 : 0;
+  var dateHeader = /(^|\n)\s*[^,\n]{2,40},\s*ngày\s+\d{1,2}\s+tháng\s+\d{1,2}(\s+năm\s+\d{4})?/i.test(raw) ||
+    /(^|\n)\s*ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}/i.test(raw) ? 1 : 0;
+  var newsMarkers = countPhrases(lower, [
+    "cho biết", "thông tin từ", "cơ quan chức năng", "lực lượng chức năng",
+    "xảy ra", "vụ việc", "hiện trường", "phóng viên", "theo ghi nhận",
+    "diễn ra vào", "được biết", "thông báo", "báo cáo nhanh",
+    "theo cơ quan", "vụ tai nạn", "vụ cháy", "khởi tố", "điều tra",
+    "breaking", "according to officials", "reported"
+  ]);
+  var newsLede = /^\s*[A-ZÀ-Ỹ][\wÀ-ỹ ]{1,30}?\s*(?:[-–—:,]\s*)?(?:ngày\s+\d{1,2}(?:\/\d{1,2})?|\(\S+\))/i.test(raw) ||
+    /^\s*(?:hà nội|tp\.?\s*hcm|thành phố hồ chí minh|đà nẵng|hải phòng|cần thơ|huế)\b[^.\n]{0,40}[-–—:]/i.test(raw) ? 1 : 0;
+  var guideMarkers = countPhrases(lower, [
+    "hướng dẫn", "cách làm", "các bước", "bước 1", "lưu ý", "hãy nhấn",
+    "hãy bấm", "hãy chọn", "hãy mở", "hãy điền", "nhấn vào", "bấm vào",
+    "chọn mục", "thứ nhất", "thứ hai", "thứ ba", "cuối cùng, hãy",
+    "step 1", "how to", "instructions"
+  ]);
+  var imperatives = countPhrases(lower, [
+    "hãy ", "nhấn ", "bấm ", "chọn ", "mở ", "điền ", "kiểm tra ",
+    "lưu lại", "tải xuống", "cài đặt "
+  ]);
+  var fictionMarkers = countPhrases(lower, [
+    "hắn", "nàng", "chàng", "cô ấy", "anh ta", "cậu bé", "cô bé",
+    "bỗng nhiên", "đột nhiên", "trong lòng", "ánh mắt", "nụ cười",
+    "chapter", "chương "
+  ]);
+
+  return {
+    words: words,
+    lines: lines.length,
+    sentences: sentenceWords.length,
+    avgSentenceWords: avgSentenceWords,
+    avgLineWords: avgLineWords,
+    lineCv: lineCv,
+    shortLineRatio: lineWords.length
+      ? lineWords.filter(function (w) { return w <= 10; }).length / lineWords.length : 0,
+    dialogueLineRatio: lines.length ? dialogueLines / lines.length : 0,
+    quotePer100: per100(quoteMarks),
+    speechVerbPer100: per100(speechVerbs),
+    exclQuestPer100: per100(excl + quest),
+    ellipsisPer100: per100(ellipsis),
+    headingLines: headingLines,
+    listLineRatio: lines.length ? listLines / lines.length : 0,
+    stepCount: Math.max(stepNumbers.length, inlineSteps),
+    citations: citations,
+    stats: stats,
+    numberPer100: per100(numbers),
+    academicMarkers: academicMarkers,
+    letterMarkers: letterMarkers,
+    letterGreeting: letterGreeting,
+    letterClosing: letterClosing,
+    dateHeader: dateHeader,
+    newsMarkers: newsMarkers,
+    newsLede: newsLede,
+    guideMarkers: guideMarkers,
+    imperatives: imperatives,
+    fictionMarkers: fictionMarkers,
+    verseBlock: isVerseBlock(lines)
+  };
+}
+
+// Classify a text chunk. Returns {genre, detected, confidence, scores,
+// features}; genre is "neutral" when confidence is low.
+function classifyGenre(text) {
+  var f = analyzeGenreFeatures(text);
+  var scores = { fiction: 0, poetry: 0, news: 0, academic: 0, letter: 0, guide: 0 };
+  var cap = function (n, max) { return Math.min(n, max); };
+
+  // Thơ: many short, uniform lines; dialogue/list shape argues against.
+  if (f.lines >= 4) {
+    scores.poetry += f.shortLineRatio * 4;
+    if (f.avgLineWords <= 9) scores.poetry += 3;
+    else if (f.avgLineWords <= 11) scores.poetry += 1.5;
+    if (f.lineCv <= 0.45) scores.poetry += 1.5;
+    if (f.verseBlock) scores.poetry += 2.5;
+    scores.poetry -= f.dialogueLineRatio * 4;
+    scores.poetry -= f.listLineRatio * 5;
+    if (f.avgSentenceWords > 18) scores.poetry -= 2;
+  }
+
+  // Truyện: dialogue, speech verbs, emotional punctuation, narrative.
+  scores.fiction += f.dialogueLineRatio * 5;
+  scores.fiction += cap(f.quotePer100, 3) * 0.9;
+  scores.fiction += cap(f.speechVerbPer100, 3) * 0.9;
+  scores.fiction += cap(f.exclQuestPer100, 2.5) * 0.8;
+  scores.fiction += cap(f.ellipsisPer100, 2) * 0.7;
+  scores.fiction += cap(f.fictionMarkers, 6) * 0.35;
+  if (f.avgSentenceWords >= 8 && f.avgSentenceWords <= 26) scores.fiction += 0.6;
+
+  // Tin tức: place-date lede, factual markers, numbers, little dialogue.
+  scores.news += f.newsLede * 3.2;
+  scores.news += cap(f.newsMarkers, 6) * 0.75;
+  scores.news += cap(f.numberPer100, 4) * 0.35;
+  if (f.avgSentenceWords >= 10 && f.avgSentenceWords <= 24) scores.news += 0.8;
+  scores.news -= f.dialogueLineRatio * 2.5;
+  scores.news -= cap(f.exclQuestPer100, 2) * 0.6;
+
+  // Học thuật: citations, statistics, terminology, headings, long sentences.
+  scores.academic += cap(f.citations, 4) * 1.4;
+  scores.academic += cap(f.stats, 4) * 0.9;
+  scores.academic += cap(f.academicMarkers, 8) * 0.65;
+  scores.academic += cap(f.headingLines, 3) * 0.5;
+  if (f.avgSentenceWords > 20) scores.academic += 1.2;
+  else if (f.avgSentenceWords > 16) scores.academic += 0.6;
+  scores.academic -= f.dialogueLineRatio * 2;
+
+  // Thư / tản văn: greeting, closing, date header, warm address.
+  scores.letter += f.letterGreeting * 3;
+  scores.letter += f.letterClosing * 2.6;
+  scores.letter += f.dateHeader * 1.8;
+  scores.letter += cap(f.letterMarkers, 6) * 0.7;
+  if (f.avgSentenceWords >= 8 && f.avgSentenceWords <= 22) scores.letter += 0.4;
+
+  // Hướng dẫn: numbered steps / list shape, imperatives, headings.
+  if (f.stepCount >= 3) scores.guide += 4.2;
+  else if (f.stepCount === 2) scores.guide += 2.2;
+  scores.guide += f.listLineRatio * 3.5;
+  scores.guide += cap(f.guideMarkers, 5) * 0.7;
+  scores.guide += cap(f.imperatives, 6) * 0.4;
+  scores.guide += cap(f.headingLines, 3) * 0.4;
+  scores.guide -= f.dialogueLineRatio * 2;
+
+  var ranked = Object.keys(scores).sort(function (a, b) { return scores[b] - scores[a]; });
+  var top = ranked[0], second = ranked[1];
+  var topScore = scores[top], secondScore = scores[second];
+  var confidence = topScore / (topScore + secondScore + 1.5);
+  var genre = top;
+  if (f.words < 12 || topScore < 3.2 || confidence < 0.52 || (topScore - secondScore) < 0.8) {
+    genre = "neutral";
+  }
+  return {
+    genre: genre, detected: top, confidence: confidence,
+    scores: scores, features: f
+  };
+}
+
+// Per-section detection for mixed texts: classify the whole book and
+// each block; a block only overrides the book genre when its own
+// signal is strong, so one odd paragraph does not flip the voice.
+function detectSectionGenres(text) {
+  var book = classifyGenre(text);
+  var blocks = getRawBlocks(text);
+  var sections = blocks.map(function (block) {
+    var local = classifyGenre(block);
+    var words = countWordsIn(block);
+    var strongLocal = local.genre !== "neutral" &&
+      local.confidence >= 0.55 &&
+      (words >= 25 || local.genre === "poetry" || local.genre === "guide" ||
+       local.genre === "letter" || local.confidence >= 0.72);
+    return {
+      genre: strongLocal ? local.genre : book.genre,
+      localGenre: local.genre,
+      confidence: local.confidence,
+      overridden: strongLocal && local.genre !== book.genre
+    };
+  });
+  // Smooth a weak isolated flip between two identical neighbours.
+  for (var i = 1; i + 1 < sections.length; i++) {
+    if (sections[i].genre !== sections[i - 1].genre &&
+        sections[i].genre !== sections[i + 1].genre &&
+        sections[i - 1].genre === sections[i + 1].genre &&
+        sections[i].confidence < 0.75) {
+      sections[i].genre = sections[i - 1].genre;
+      sections[i].overridden = false;
+    }
+  }
+  return { book: book, sections: sections };
+}
+
+// ===== Auto structure: Phần / Chương / Mục / Cảnh / đoạn tự động =====
+// Local analysis only; display stays verbatim. Sections are flat with
+// a level for tree indentation. sentenceSection maps every reading
+// unit to its section so navigation, progress and per-section genre
+// all agree.
+function headingInfo(text) {
+  var t = String(text == null ? "" : text).trim();
+  var md = t.match(/^(#{1,6})\s+(.+)$/);
+  if (md) return { level: md[1].length, kind: "section", title: md[2].trim() };
+  if (/^(phần|hồi|part|act)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
+    return { level: 1, kind: "part", title: t };
+  }
+  if (/^(chương|chapter)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
+    return { level: 2, kind: "chapter", title: t };
+  }
+  if (/^(cảnh|scene)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
+    return { level: 3, kind: "scene", title: t };
+  }
+  if (/^(mục|bài|đoạn|section)\s+(\d+|[IVXLCDM]+)\b/i.test(t)) {
+    return { level: 3, kind: "section", title: t };
+  }
+  var dec = t.match(/^(\d+(?:\.\d+)+)\.?\s+\S/);
+  if (dec) {
+    return { level: 2 + dec[1].split(".").length, kind: "section", title: t };
+  }
+  if (/^(?:[IVXLCDM]{1,6})[.)]\s+\S/.test(t)) {
+    return { level: 2, kind: "section", title: t };
+  }
+  if (/^(?:\d{1,2}|[A-ZÀ-Ỹ])[.)]\s+\S/.test(t)) {
+    return { level: 3, kind: "section", title: t };
+  }
+  var letters = t.replace(/[^A-Za-zÀ-ỹ]/g, "");
+  if (letters.length >= 4 && t === t.toUpperCase() && t.length <= 90) {
+    return { level: 2, kind: "section", title: t };
+  }
+  return { level: 3, kind: "section", title: t };
+}
+
+function autoSectionTitle(units, startIdx) {
+  for (var i = startIdx; i < units.length; i++) {
+    var t = units[i].text.replace(/^#{1,6}\s+/, "").trim();
+    if (!t || isSceneBreakText(t)) continue;
+    var words = t.split(/\s+/).slice(0, 8).join(" ");
+    return words + (countWordsIn(t) > 8 ? "…" : "");
+  }
+  return "Đoạn";
+}
+
+function analyzeStructure(text, providedUnits) {
+  var units = providedUnits || splitText(text);
+  var blocks = getRawBlocks(text);
+  if (!units.length) {
+    return { sections: [], sentenceSection: [], hasHeadings: false };
+  }
+  var starts = []; // {startIdx, level, kind, title, auto}
+  var hasHeadings = false;
+  var currentLevel = 1;
+  var i = 0;
+  var pushStart = function (startIdx, level, kind, title, auto) {
+    if (starts.length && starts[starts.length - 1].startIdx === startIdx) {
+      starts[starts.length - 1] = { startIdx: startIdx, level: level, kind: kind, title: title, auto: !!auto };
+      return;
+    }
+    starts.push({ startIdx: startIdx, level: level, kind: kind, title: title, auto: !!auto });
+  };
+
+  while (i < units.length) {
+    var u = units[i];
+    if (u.sceneBreak) {
+      // Boundary after the ornament; next unit opens a new scene.
+      if (i + 1 < units.length && !units[i + 1].sceneBreak && !units[i + 1].heading) {
+        pushStart(i + 1, Math.min(currentLevel + 1, 4), "scene",
+          autoSectionTitle(units, i + 1), true);
+      }
+      i++;
+      continue;
+    }
+    if (u.heading) {
+      var info = headingInfo(u.text);
+      hasHeadings = true;
+      currentLevel = info.level;
+      pushStart(i, info.level, info.kind, info.title, false);
+      i++;
+      continue;
+    }
+    // Verse / list / long-quote / embedded-letter blocks become their
+    // own subsection so genre and pauses can switch there.
+    var blockRaw = blocks[u.para] || "";
+    var isBlockStart = i === 0 || units[i - 1].para !== u.para;
+    if (isBlockStart && u.verseLine) {
+      pushStart(i, Math.min(currentLevel + 1, 4), "verse",
+        "Đoạn thơ — " + autoSectionTitle(units, i), true);
+    } else if (isBlockStart && u.listItem) {
+      pushStart(i, Math.min(currentLevel + 1, 4), "list",
+        "Danh sách — " + autoSectionTitle(units, i), true);
+    } else if (isBlockStart && countWordsIn(blockRaw) >= 60 &&
+               /^\s*(>|“|"|«)/.test(blockRaw)) {
+      pushStart(i, Math.min(currentLevel + 1, 4), "quote",
+        "Đoạn trích — " + autoSectionTitle(units, i), true);
+    } else if (isBlockStart &&
+               /(^|\n)\s*(kính gửi|thân ái|thương mến|thân mến|gửi\s+\S+\s*[,!])/i.test(blockRaw) &&
+               classifyGenre(blockRaw).genre === "letter") {
+      pushStart(i, Math.min(currentLevel + 1, 4), "letter",
+        "Lá thư — " + autoSectionTitle(units, i), true);
+    }
+    i++;
+  }
+
+  if (!starts.length || starts[0].startIdx > 0) {
+    starts.unshift({
+      startIdx: 0, level: 1,
+      kind: hasHeadings ? "intro" : "auto",
+      title: hasHeadings ? "Mở đầu" : autoSectionTitle(units, 0),
+      auto: !hasHeadings
+    });
+  }
+
+  // Build sections, then auto-segment over-long ones at paragraph
+  // boundaries into ~800–1500 character logical sections.
+  var sections = [];
+  starts.forEach(function (st, si) {
+    var endIdx = (si + 1 < starts.length ? starts[si + 1].startIdx : units.length) - 1;
+    sections.push({
+      startIdx: st.startIdx, endIdx: endIdx, level: st.level,
+      kind: st.kind, title: st.title, auto: st.auto
+    });
+  });
+
+  var subdivided = [];
+  sections.forEach(function (sec) {
+    var chars = 0;
+    for (var k = sec.startIdx; k <= sec.endIdx; k++) chars += units[k].text.length + 1;
+    var splittable = sec.kind !== "verse" && sec.kind !== "list";
+    if (!splittable || chars <= 2200) { subdivided.push(sec); return; }
+    var chunkStart = sec.startIdx;
+    var chunkChars = 0;
+    var first = true;
+    for (var j = sec.startIdx; j <= sec.endIdx; j++) {
+      chunkChars += units[j].text.length + 1;
+      var atParaEnd = j === sec.endIdx || units[j + 1].para !== units[j].para;
+      if (atParaEnd && chunkChars >= 1100 && j < sec.endIdx) {
+        subdivided.push({
+          startIdx: chunkStart, endIdx: j,
+          level: first ? sec.level : Math.min(sec.level + 1, 5),
+          kind: first ? sec.kind : "auto",
+          title: first ? sec.title : autoSectionTitle(units, chunkStart),
+          auto: first ? sec.auto : true
+        });
+        first = false;
+        chunkStart = j + 1;
+        chunkChars = 0;
+      }
+    }
+    subdivided.push({
+      startIdx: chunkStart, endIdx: sec.endIdx,
+      level: first ? sec.level : Math.min(sec.level + 1, 5),
+      kind: first ? sec.kind : "auto",
+      title: first ? sec.title : autoSectionTitle(units, chunkStart),
+      auto: first ? sec.auto : true
+    });
+  });
+
+  var sentenceSection = new Array(units.length).fill(0);
+  subdivided.forEach(function (sec, si) {
+    sec.id = si;
+    sec.paraStart = units[sec.startIdx].para;
+    sec.paraEnd = units[sec.endIdx].para;
+    sec.sentenceCount = sec.endIdx - sec.startIdx + 1;
+    for (var k = sec.startIdx; k <= sec.endIdx; k++) sentenceSection[k] = si;
+  });
+  return { sections: subdivided, sentenceSection: sentenceSection, hasHeadings: hasHeadings };
+}
+
+function sectionIndexForSentence(structure, sentenceIdx) {
+  if (!structure || !structure.sections.length) return 0;
+  var si = structure.sentenceSection[sentenceIdx];
+  return typeof si === "number" ? si : 0;
+}
+
+// First sentence of the next/previous section (section navigation).
+function nextSectionStart(structure, sentenceIdx) {
+  if (!structure || !structure.sections.length) return sentenceIdx;
+  var si = sectionIndexForSentence(structure, sentenceIdx);
+  return si + 1 < structure.sections.length
+    ? structure.sections[si + 1].startIdx
+    : structure.sections[si].startIdx;
+}
+function prevSectionStart(structure, sentenceIdx) {
+  if (!structure || !structure.sections.length) return sentenceIdx;
+  var si = sectionIndexForSentence(structure, sentenceIdx);
+  if (sentenceIdx > structure.sections[si].startIdx) {
+    return structure.sections[si].startIdx;
+  }
+  return si > 0 ? structure.sections[si - 1].startIdx
+                : structure.sections[si].startIdx;
+}
+
+// Genre per structural section: an embedded letter/poem/list inside a
+// novel switches expression for that section only.
+function detectStructuralGenres(text, structure) {
+  var book = classifyGenre(text);
+  var blocks = getRawBlocks(text);
+  var sections = (structure ? structure.sections : []).map(function (sec) {
+    var secText = blocks.slice(sec.paraStart, sec.paraEnd + 1).join("\n\n");
+    var local = classifyGenre(secText);
+    var words = countWordsIn(secText);
+    var strongLocal = local.genre !== "neutral" &&
+      local.confidence >= 0.55 &&
+      (words >= 25 || local.genre === "poetry" || local.genre === "guide" ||
+       local.genre === "letter" || local.confidence >= 0.72);
+    // Structural kind is itself a strong genre signal.
+    var kindGenre = { verse: "poetry", list: "guide", letter: "letter" }[sec.kind];
+    var genre = kindGenre || (strongLocal ? local.genre : book.genre);
+    return {
+      genre: genre,
+      localGenre: local.genre,
+      confidence: local.confidence,
+      overridden: genre !== book.genre
+    };
+  });
+  return { book: book, sections: sections };
+}
+
+// Vietnamese number words for spoken step ordinals (1–999).
+function numberToVietnamese(n) {
+  var ones = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+  n = Math.floor(Math.abs(n));
+  if (n < 10) return ones[n];
+  if (n < 100) {
+    var tens = Math.floor(n / 10), unit = n % 10;
+    var head = tens === 1 ? "mười" : ones[tens] + " mươi";
+    if (unit === 0) return head;
+    if (unit === 1) return head + (tens === 1 ? " một" : " mốt");
+    if (unit === 5) return head + " lăm";
+    return head + " " + ones[unit];
+  }
+  if (n < 1000) {
+    var hundreds = Math.floor(n / 100), rest = n % 100;
+    var h = ones[hundreds] + " trăm";
+    if (rest === 0) return h;
+    if (rest < 10) return h + " lẻ " + ones[rest];
+    return h + " " + numberToVietnamese(rest);
+  }
+  return String(n);
+}
+
+// Guide profile: a leading step number is spoken as an ordinal
+// ("1. Mở…" / "Bước 1: Mở…" -> "Bước một. Mở…") in the spoken string.
+function speakStepOrdinal(text) {
+  var s = String(text == null ? "" : text);
+  var m = s.match(/^\s*(?:bước|step)\s+(\d{1,3})\s*[:.)]?\s+/i) ||
+          s.match(/^\s*(\d{1,3})\s*[.)]\s+/);
+  if (!m) return s;
+  return "Bước " + numberToVietnamese(parseInt(m[1], 10)) + ". " +
+    s.slice(m[0].length);
+}
+
 // Prepare what will actually be spoken for one sentence.
 // mode: "phonetic" (default) | "native" | "off".
-// prosody: "light" (default in UI) | "medium" | "off".
+// prosody: "light" (default in UI) | "medium" | "off". Turning prosody
+// off also turns genre expression off: flat rate/pitch, no profile
+// pauses (genre detection is still shown in the UI).
 // normalize: speech-text normalization (default ON) runs first, before
-// term respelling and prosody clause splitting, in every mode.
-// Returns [{text, lang, rateFactor, pitchOffset, pauseAfterMs}] runs;
-// display text is never touched.
-function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normalize) {
+// term respelling; the genre profile then controls contour/pauses.
+// genreOption: genre key string, or {genre, verseLine, listItem,
+// listOrdinal, ordinalExplicit, listItemEnd, heading} from splitText.
+// Returns [{text, lang, rateFactor, pitchOffset, pauseAfterMs,
+// endPauseMs, paraPauseMs, genre}] runs; display text is never touched.
+function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normalize, genreOption) {
   var text = String(sentence == null ? "" : sentence);
   mainLang = mainLang || detectLanguage(text);
+  var opts = (genreOption && typeof genreOption === "object") ? genreOption : {};
+  var genre = resolveGenre(
+    typeof genreOption === "string" ? genreOption : opts.genre, "neutral");
+  var profile = GENRE_PROFILES[genre];
+  var prosodyOn = !!prosody && prosody !== "off";
+  // Scene-break ornaments and (optionally) headings are never spoken;
+  // the caller waits out the boundary pause instead. Headings stay in
+  // the table of contents either way.
+  if (opts.sceneBreak || isSceneBreakText(text)) return [];
+  if (opts.heading && opts.readHeadings === false) return [];
   if (normalize !== false) text = normalizeSpeechText(text, mainLang);
+  if (prosodyOn && genre === "guide") text = speakStepOrdinal(text);
   var base;
   if (mode === "native") base = splitLanguageRuns(text, mainLang);
   else if (mode === "off" || mainLang !== "vi") base = [{ text: text, lang: mainLang }];
   else base = [{ text: applyPhonetics(text, personalDict), lang: "vi" }];
-  if (!prosody || prosody === "off") {
+  if (!prosodyOn) {
     return base.map(function (r) {
-      return { text: r.text, lang: r.lang, rateFactor: 1, pitchOffset: 0, pauseAfterMs: 0 };
+      return { text: r.text, lang: r.lang, rateFactor: 1, pitchOffset: 0,
+               pauseAfterMs: 0, endPauseMs: 0, paraPauseMs: 0, genre: genre };
     });
   }
   var type = sentenceType(text);
+  var pauseBoost = prosody === "medium" ? 1.15 : 1;
   // Expand Vietnamese runs into clauses; foreign native-voice runs
-  // already carry their own intonation, keep them flat.
+  // already carry their own intonation, keep their pitch flat but let
+  // the genre profile set their overall rate.
   var expanded = [];
   base.forEach(function (r) {
     if (r.lang === "vi") {
@@ -1020,15 +1770,69 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
   });
   var viClauses = expanded.filter(function (r) { return r.clause; });
   var viIdx = 0;
-  return expanded.map(function (r) {
+  var runs = expanded.map(function (r) {
     if (!r.clause) {
-      return { text: r.text, lang: r.lang, rateFactor: 1, pitchOffset: 0, pauseAfterMs: 0 };
+      return { text: r.text, lang: r.lang,
+               rateFactor: Math.max(0.82, Math.min(1.15, profile.rate)),
+               pitchOffset: 0, pauseAfterMs: 0, genre: genre };
     }
     var c = clauseContour(r.text, viIdx, viClauses.length, type, prosody);
     viIdx++;
-    return { text: r.text, lang: r.lang, rateFactor: c.rateFactor,
-             pitchOffset: c.pitchOffset, pauseAfterMs: c.pauseAfterMs };
+    var pitch = c.pitchOffset * profile.amp + profile.pitchBase;
+    if (opts.heading) pitch += 0.03;
+    pitch = Math.max(-0.12, Math.min(0.12, pitch));
+    var rate = profile.rate * (1 + (c.rateFactor - 1) * profile.amp);
+    if (opts.heading) {
+      rate *= (opts.headingKind === "chapter" || opts.headingKind === "part") ? 0.92 : 0.95;
+    }
+    rate = Math.max(0.82, Math.min(1.15, rate));
+    var pause = Math.round(c.pauseAfterMs * profile.pauseScale * pauseBoost);
+    if (genre === "fiction" && /[“"]/.test(r.text)) {
+      pause = Math.max(pause, Math.round(profile.dialoguePause * pauseBoost));
+    }
+    if (genre === "academic" && /\d/.test(r.text)) {
+      pause = Math.max(pause, Math.round(240 * pauseBoost));
+    }
+    if (genre === "poetry" && /,\s*$/.test(r.text)) {
+      pause = Math.max(pause, Math.round(360 * pauseBoost));
+    }
+    return { text: r.text, lang: r.lang, rateFactor: rate,
+             pitchOffset: pitch, pauseAfterMs: pause, genre: genre };
   });
+  // Sentence-level breath: verse line ends, guide items, headings and
+  // long academic sentences rest longer; paragraph ends rest longest.
+  var endPause = profile.sentencePause;
+  if (opts.verseLine || genre === "poetry") {
+    endPause = Math.max(endPause, profile.linePause);
+  }
+  if (opts.listItemEnd ||
+      (opts.listItem && opts.listItemEnd === undefined && genre === "guide")) {
+    endPause = Math.max(endPause, profile.itemPause);
+  }
+  if (opts.heading) endPause = Math.max(endPause, profile.headingPause);
+  if (genre === "fiction" && /[“"]/.test(text)) {
+    endPause = Math.max(endPause, profile.dialoguePause);
+  }
+  if (genre === "academic" &&
+      (countWordsIn(text) > 35 || viClauses.length >= 4)) {
+    endPause = Math.max(endPause, 820);
+  }
+  // Structural boundary after this sentence: chapter rests longest,
+  // then scene, section, paragraph, plain sentence.
+  if (opts.endBoundary === "chapter") {
+    endPause = Math.max(endPause, profile.chapterPause);
+  } else if (opts.endBoundary === "scene") {
+    endPause = Math.max(endPause, profile.scenePause);
+  } else if (opts.endBoundary === "section") {
+    endPause = Math.max(endPause, profile.sectionPause);
+  } else if (opts.endBoundary === "paragraph") {
+    endPause = Math.max(endPause, profile.paraPause);
+  }
+  if (runs.length) {
+    runs[runs.length - 1].endPauseMs = Math.round(endPause * pauseBoost);
+    runs[runs.length - 1].paraPauseMs = Math.round(profile.paraPause * pauseBoost);
+  }
+  return runs;
 }
 // ===== SPLITTER END =====
 
@@ -1134,9 +1938,9 @@ function newId() {
   var els = {};
   ["installBtn","iosInstall","bookTitle","bookText","draftCount","fileInput","pasteBtn",
    "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
-   "readerTitle","stats","modeFull","modeBig","textView","bigView","bigSentence",
+   "readerTitle","stats","genreChip","tocBtn","structurePanel","structureSummary","structureList","modeFull","modeBig","textView","bigView","bigSentence",
    "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
-   "mixedModeSelect","enVoiceSelect","enVoiceHint","prosodySelect","normalizeToggle","phoneticTerm",
+   "mixedModeSelect","enVoiceSelect","enVoiceHint","prosodySelect","genreSelect","genreHint","readHeadingsToggle","normalizeToggle","phoneticTerm",
    "phoneticReading","phoneticAddBtn","phoneticList",
    "speedRange","speedValue","pitchRange","pitchValue","sleepSelect","sleepStatus",
    "wakeLockToggle","player","seek","progressPct","progressPos","prevParaBtn",
@@ -1144,7 +1948,10 @@ function newId() {
    "stopBtn","toast"].forEach(function (id) { els[id] = $(id); });
 
   var current = null;        // current book object
-  var sentences = [];        // [{text, para}]
+  var sentences = [];        // [{text, para, verseLine?, listItem?, heading?}]
+  var genreInfo = null;      // {book, sections} per structural section
+  var structure = null;      // analyzeStructure() result
+  var lastStructureSection = -1;
   var remainingWordsFrom = [0];
   var idx = 0;               // current sentence index
   var playing = false;       // user intent: speaking
@@ -1267,7 +2074,7 @@ function newId() {
 
   function closeReader() {
     stopSpeaking();
-    current = null; sentences = []; idx = 0;
+    current = null; sentences = []; genreInfo = null; structure = null; idx = 0;
     els.readerCard.classList.add("hidden");
     els.player.classList.add("hidden");
   }
@@ -1279,6 +2086,9 @@ function newId() {
     stopSpeaking();
     current = book;
     sentences = splitText(book.text);
+    structure = analyzeStructure(book.text, sentences);
+    genreInfo = detectStructuralGenres(book.text, structure);
+    lastStructureSection = -1;
     book.sentenceCount = sentences.length;
     remainingWordsFrom = new Array(sentences.length + 1).fill(0);
     for (var ri = sentences.length - 1; ri >= 0; ri--) {
@@ -1290,10 +2100,14 @@ function newId() {
     els.pitchRange.value = book.pitch || 1;
     els.mixedModeSelect.value = book.mixedMode || "phonetic";
     els.prosodySelect.value = book.prosodyLevel || "light";
+    els.genreSelect.value = (book.genreOverride && GENRE_PROFILES[book.genreOverride])
+      ? book.genreOverride : "auto";
+    els.readHeadingsToggle.checked = book.readHeadings !== false;
     els.normalizeToggle.checked = book.normalizeSpeech !== false;
     updateSpeedPitchLabels();
     populateVoices();
     renderText();
+    renderStructure();
     renderBookmarks();
     updateStats();
     updateProgress();
@@ -1344,6 +2158,98 @@ function newId() {
     els.progressPos.textContent = "Câu " + (total ? idx + 1 : 0) + "/" + total;
   }
 
+  // Genre of the sentence at position i: manual override wins, else
+  // the structural section's detection, else the whole-book detection.
+  function genreForSentence(i) {
+    if (!current) return "neutral";
+    var detected = genreInfo ? genreInfo.book.genre : "neutral";
+    var si = sectionIndexForSentence(structure, i);
+    if (genreInfo && genreInfo.sections[si]) {
+      detected = genreInfo.sections[si].genre;
+    }
+    return resolveGenre(current.genreOverride || "auto", detected);
+  }
+
+  function updateGenreUi() {
+    if (!current || !genreInfo) return;
+    var override = current.genreOverride || "auto";
+    var genre = genreForSentence(idx);
+    var section = genreInfo.sections[sectionIndexForSentence(structure, idx)];
+    var chipText = "Loại văn bản: " + genreLabel(genre) +
+      (override !== "auto" ? " · bạn chọn" :
+        section && section.overridden ? " · tự động (đoạn này)" : " · tự động");
+    if (els.genreChip.textContent !== chipText) els.genreChip.textContent = chipText;
+    var bookGenre = genreInfo.book.genre;
+    var conf = Math.round(genreInfo.book.confidence * 100);
+    els.genreHint.textContent =
+      "Nhận diện toàn cuốn: " + genreLabel(bookGenre) +
+      (bookGenre === "neutral"
+        ? " (chưa đủ dấu hiệu chắc chắn nên đọc trung tính)"
+        : " (độ tin cậy khoảng " + conf + "%)") +
+      ". Đoạn đang nghe: " + genreLabel(section ? section.genre : bookGenre) +
+      ". Chọn thủ công sẽ thắng nhận diện, lưu riêng cho cuốn này và áp dụng từ câu tiếp theo.";
+  }
+
+  // ---------- Auto structure / table of contents ----------
+  function renderStructure() {
+    els.structureList.innerHTML = "";
+    if (!structure || !structure.sections.length) return;
+    var chapterCount = structure.sections.filter(function (s) {
+      return s.kind === "chapter" || s.kind === "part";
+    }).length;
+    els.structureSummary.textContent = chapterCount >= 2
+      ? "Mục lục (" + chapterCount + " chương) — chạm một chương để nghe ngay từ đó"
+      : "Mục lục (" + structure.sections.length + " đoạn) — chạm một đoạn để nghe ngay từ đó";
+    var minLevel = Math.min.apply(null,
+      structure.sections.map(function (s) { return s.level; }));
+    structure.sections.forEach(function (sec) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "structure-item";
+      btn.id = "structure-" + sec.id;
+      btn.style.paddingLeft = (12 + (sec.level - minLevel) * 22) + "px";
+      var title = document.createElement("span");
+      title.className = "structure-title";
+      title.textContent = sec.title;
+      var meta = document.createElement("span");
+      meta.className = "structure-meta";
+      meta.id = "structure-meta-" + sec.id;
+      btn.appendChild(title);
+      btn.appendChild(meta);
+      btn.addEventListener("click", function () {
+        jumpTo(sec.startIdx, true);
+      });
+      els.structureList.appendChild(btn);
+    });
+    lastStructureSection = -1;
+    updateStructureUi();
+  }
+
+  function updateStructureUi() {
+    if (!structure || !structure.sections.length) return;
+    var active = sectionIndexForSentence(structure, idx);
+    structure.sections.forEach(function (sec) {
+      var meta = $("structure-meta-" + sec.id);
+      if (!meta) return;
+      var done = idx > sec.endIdx ? sec.sentenceCount
+        : idx < sec.startIdx ? 0 : idx - sec.startIdx + 1;
+      var pct = sec.sentenceCount
+        ? Math.round((done / sec.sentenceCount) * 100) : 0;
+      var text = done + "/" + sec.sentenceCount + " câu · " + pct + "%";
+      if (meta.textContent !== text) meta.textContent = text;
+    });
+    if (active === lastStructureSection) return;
+    lastStructureSection = active;
+    structure.sections.forEach(function (sec) {
+      var el = $("structure-" + sec.id);
+      if (el) el.classList.toggle("active", sec.id === active);
+    });
+    var activeEl = $("structure-" + active);
+    if (activeEl && els.structurePanel.open) {
+      activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
   function highlight(scroll) {
     var prev = els.textView.querySelector(".sentence.active");
     if (prev) prev.classList.remove("active");
@@ -1355,6 +2261,8 @@ function newId() {
     els.bigSentence.textContent = sentences[idx] ? sentences[idx].text : "";
     updateProgress();
     updateStats();
+    updateGenreUi();
+    updateStructureUi();
   }
 
   function savePositionSoon() {
@@ -1500,17 +2408,53 @@ function newId() {
     var token = ++speakToken;
     var mainLang = detectLanguage(current.text);
     var mode = current.mixedMode || "phonetic";
-    var runs = prepareSpoken(sentences[idx].text, mode, mainLang, personalDict,
-      current.prosodyLevel || "light", current.normalizeSpeech !== false)
+    var sent = sentences[idx];
+    // Structural boundary after this sentence drives the breath:
+    // chapter > scene > section > paragraph > sentence.
+    var endBoundary = null;
+    if (idx < sentences.length - 1 && structure) {
+      var curSec = sectionIndexForSentence(structure, idx);
+      var nextSec = sectionIndexForSentence(structure, idx + 1);
+      if (nextSec !== curSec) {
+        var nextKind = structure.sections[nextSec].kind;
+        endBoundary = (nextKind === "chapter" || nextKind === "part") ? "chapter"
+          : nextKind === "scene" ? "scene" : "section";
+      } else if (sentences[idx + 1].para !== sent.para) {
+        endBoundary = "paragraph";
+      }
+    }
+    var runs = prepareSpoken(sent.text, mode, mainLang, personalDict,
+      current.prosodyLevel || "light", current.normalizeSpeech !== false, {
+        genre: genreForSentence(idx),
+        verseLine: !!sent.verseLine,
+        listItem: !!sent.listItem,
+        listOrdinal: sent.listOrdinal,
+        ordinalExplicit: !!sent.ordinalExplicit,
+        listItemEnd: sent.listItemEnd,
+        heading: !!sent.heading,
+        headingKind: sent.heading ? headingInfo(sent.text).kind : null,
+        readHeadings: current.readHeadings !== false,
+        sceneBreak: !!sent.sceneBreak,
+        endBoundary: endBoundary
+      })
       .filter(function (r) { return /[\wÀ-ỹ]/.test(r.text); });
     if (!runs.length) {
-      // Sentence was only symbols/punctuation: skip it quietly instead
-      // of letting the voice spell symbol names.
+      // Scene-break ornament, a heading with heading-reading off, or a
+      // symbol-only sentence: never spoken — wait out the boundary
+      // pause, then move on.
       if (idx < sentences.length - 1) {
+        var profile = GENRE_PROFILES[genreForSentence(idx)];
+        var skipPause = (current.prosodyLevel || "light") === "off" ? 0
+          : sent.sceneBreak ? profile.scenePause
+          : sent.heading ? profile.sectionPause : 0;
         idx++;
         highlight(true);
         savePositionSoon();
-        speakCurrent();
+        if (skipPause && playing && !userPaused) {
+          setTimeout(function () {
+            if (token === speakToken && playing && !userPaused) speakCurrent();
+          }, skipPause);
+        } else speakCurrent();
       } else {
         playing = false;
         setPlayUi(false);
@@ -1529,15 +2473,12 @@ function newId() {
     if (token !== speakToken || !playing || userPaused) return;
     if (runIdx >= runs.length) {
       if (idx < sentences.length - 1) {
-        var paraChanged = sentences[idx + 1].para !== sentences[idx].para;
+        // Sentence/paragraph breath was already waited out in onend
+        // via the last run's endPauseMs/paraPauseMs (genre profile).
         idx++;
         highlight(true);
         savePositionSoon();
-        if (paraChanged && (current.prosodyLevel || "light") !== "off") {
-          setTimeout(function () {
-            if (token === speakToken && playing && !userPaused) speakCurrent();
-          }, 700); // longer breath at a new paragraph
-        } else speakCurrent();
+        speakCurrent();
       } else {
         playing = false;
         setPlayUi(false);
@@ -1558,12 +2499,23 @@ function newId() {
       (parseFloat(els.pitchRange.value) || 1) + (run.pitchOffset || 0)));
     utter.onend = function () {
       if (token !== speakToken || !playing || userPaused) return;
-      if (run.pauseAfterMs) {
+      var pause = run.pauseAfterMs || 0;
+      if (runIdx >= runs.length - 1) {
+        // Last run of the sentence: genre sentence breath, or the
+        // longer paragraph breath when the next sentence starts a
+        // new paragraph/section. Zero when prosody is off.
+        pause = Math.max(pause, run.endPauseMs || 0);
+        if (idx < sentences.length - 1 &&
+            sentences[idx + 1].para !== sentences[idx].para) {
+          pause = Math.max(pause, run.paraPauseMs || 0);
+        }
+      }
+      if (pause) {
         setTimeout(function () {
           if (token === speakToken && playing && !userPaused) {
             speakRun(runs, runIdx + 1, mainLang, token, false);
           }
-        }, run.pauseAfterMs);
+        }, pause);
       } else speakRun(runs, runIdx + 1, mainLang, token, false);
     };
     utter.onerror = function (ev) {
@@ -1647,27 +2599,16 @@ function newId() {
     }
   }
 
-  function jumpParagraph(dir) {
-    if (!sentences.length) return;
-    var para = sentences[idx].para;
-    var target = idx;
-    if (dir > 0) {
-      target = sentences.findIndex(function (s) { return s.para > para; });
-      if (target === -1) target = sentences.length - 1;
-    } else {
-      var firstOfPara = sentences.findIndex(function (s) { return s.para === para; });
-      if (idx > firstOfPara) target = firstOfPara;
-      else {
-        target = 0;
-        for (var i = idx - 1; i >= 0; i--) {
-          if (sentences[i].para < para) {
-            var p = sentences[i].para;
-            target = sentences.findIndex(function (s) { return s.para === p; });
-            break;
-          }
-        }
-      }
-    }
+  // Section navigation: land on the first sentence of the next /
+  // previous structural section, keeping speed/voice/settings and
+  // updating the saved position (jumpTo handles both).
+  function jumpSection(dir) {
+    if (!sentences.length || !structure) return;
+    var target = dir > 0
+      ? nextSectionStart(structure, idx)
+      : prevSectionStart(structure, idx);
+    var sec = structure.sections[sectionIndexForSentence(structure, target)];
+    if (sec) toast(sec.title);
     jumpTo(target, playing);
   }
 
@@ -1717,8 +2658,8 @@ function newId() {
     setHandler("play", startPlaying);
     setHandler("pause", pauseSpeaking);
     setHandler("stop", stopSpeaking);
-    setHandler("previoustrack", function () { jumpTo(idx - 1, playing); });
-    setHandler("nexttrack", function () { jumpTo(idx + 1, playing); });
+    setHandler("previoustrack", function () { jumpSection(-1); });
+    setHandler("nexttrack", function () { jumpSection(1); });
     setHandler("seekbackward", function () { jumpTo(idx - 1, playing); });
     setHandler("seekforward", function () { jumpTo(idx + 1, playing); });
   }
@@ -1791,8 +2732,30 @@ function newId() {
   els.stopBtn.addEventListener("click", stopSpeaking);
   els.prevBtn.addEventListener("click", function () { jumpTo(idx - 1, playing); });
   els.nextBtn.addEventListener("click", function () { jumpTo(idx + 1, playing); });
-  els.prevParaBtn.addEventListener("click", function () { jumpParagraph(-1); });
-  els.nextParaBtn.addEventListener("click", function () { jumpParagraph(1); });
+  els.tocBtn.addEventListener("click", function () {
+    els.structurePanel.open = !els.structurePanel.open;
+    if (els.structurePanel.open) {
+      updateStructureUi();
+      els.structurePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      var activeEl = $("structure-" + sectionIndexForSentence(structure, idx));
+      if (activeEl) {
+        setTimeout(function () {
+          activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 250);
+      }
+    }
+  });
+  els.prevParaBtn.addEventListener("click", function () { jumpSection(-1); });
+  els.nextParaBtn.addEventListener("click", function () { jumpSection(1); });
+  document.addEventListener("keydown", function (ev) {
+    if (!current || els.readerCard.classList.contains("hidden")) return;
+    var tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (ev.shiftKey && ev.key === "ArrowRight") { ev.preventDefault(); jumpSection(1); }
+    else if (ev.shiftKey && ev.key === "ArrowLeft") { ev.preventDefault(); jumpSection(-1); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); jumpTo(idx + 1, playing); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); jumpTo(idx - 1, playing); }
+  });
   els.repeatBtn.addEventListener("click", function () { jumpTo(idx, true); });
   els.seek.addEventListener("input", function () {
     idx = parseInt(els.seek.value, 10) || 0;
@@ -1837,6 +2800,24 @@ function newId() {
     current.prosodyLevel = els.prosodySelect.value || "light";
     store.saveBook(current);
     toast("Ngữ điệu mới sẽ áp dụng từ câu tiếp theo.");
+  });
+  els.genreSelect.addEventListener("change", function () {
+    if (!current) return;
+    current.genreOverride = els.genreSelect.value || "auto";
+    store.saveBook(current);
+    updateGenreUi();
+    toast(current.genreOverride === "auto"
+      ? "Đã chuyển về tự động nhận diện loại văn bản, áp dụng từ câu tiếp theo."
+      : "Đã chọn biểu cảm " + genreLabel(current.genreOverride) +
+        " cho cuốn này, áp dụng từ câu tiếp theo.");
+  });
+  els.readHeadingsToggle.addEventListener("change", function () {
+    if (!current) return;
+    current.readHeadings = els.readHeadingsToggle.checked;
+    store.saveBook(current);
+    toast(els.readHeadingsToggle.checked
+      ? "Sẽ đọc tiêu đề chương/mục, áp dụng từ câu tiếp theo."
+      : "Sẽ bỏ qua tiêu đề khi đọc (vẫn giữ trong mục lục), áp dụng từ câu tiếp theo.");
   });
   els.normalizeToggle.addEventListener("change", function () {
     if (!current) return;
@@ -1928,7 +2909,7 @@ function newId() {
     var book = {
       id: newId(), title: title, text: text,
       position: 0, speed: 1, pitch: 1, voiceURI: "",
-      mixedMode: "phonetic", enVoiceURI: "", prosodyLevel: "light", normalizeSpeech: true,
+      mixedMode: "phonetic", enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto", readHeadings: true, normalizeSpeech: true,
       bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
     };
     store.saveBook(book).then(function () {
@@ -1980,6 +2961,9 @@ function newId() {
           mixedMode: b.mixedMode || "phonetic",
           enVoiceURI: b.enVoiceURI || "",
           prosodyLevel: b.prosodyLevel || "light",
+          genreOverride: (b.genreOverride && GENRE_PROFILES[b.genreOverride])
+            ? b.genreOverride : "auto",
+          readHeadings: b.readHeadings !== false,
           normalizeSpeech: b.normalizeSpeech !== false,
           bookmarks: Array.isArray(b.bookmarks) ? b.bookmarks : [],
           createdAt: b.createdAt || Date.now(), updatedAt: Date.now()
