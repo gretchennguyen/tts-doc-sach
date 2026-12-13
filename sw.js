@@ -1,7 +1,7 @@
 "use strict";
 /* Đọc Sách Nguyên Văn — offline app shell cache. Relative paths only,
    so it works under a GitHub Pages repo subpath. */
-var CACHE_NAME = "doc-sach-nguyen-van-v8";
+var CACHE_NAME = "doc-sach-nguyen-van-v9";
 var APP_SHELL = [
   "./",
   "index.html",
@@ -32,7 +32,27 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET") return;
   var url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) {
+    // The pinned pdf.js reader (only external dependency, loaded
+    // lazily on first PDF) is runtime-cached so later PDFs work
+    // offline. Nothing else cross-origin is intercepted.
+    if (url.origin === "https://cdnjs.cloudflare.com" &&
+        url.pathname.indexOf("/ajax/libs/pdf.js/") === 0) {
+      event.respondWith(
+        caches.match(req, { ignoreSearch: true }).then(function (cached) {
+          if (cached) return cached;
+          return fetch(req).then(function (res) {
+            if (res && (res.ok || res.type === "opaque")) {
+              var copy = res.clone();
+              caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
+            }
+            return res;
+          });
+        })
+      );
+    }
+    return;
+  }
 
   if (req.mode === "navigate") {
     // Network first for the page itself, cached shell when offline.
