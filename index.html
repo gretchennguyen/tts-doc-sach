@@ -260,6 +260,12 @@ input[type=file].visually-hidden{position:absolute;width:1px;height:1px;opacity:
       <span>Tiêu đề/cụm/câu ngoại ngữ đọc giọng bản ngữ</span>
     </label>
     <p class="note">Áp dụng trong chế độ phiên âm giọng Việt: thuật ngữ đơn lẻ (AI, LLM, TikTok) vẫn đọc phiên âm bằng giọng Việt, nhưng khi ngôn ngữ khác tạo thành một tiêu đề, cụm từ hay câu hoàn chỉnh — ví dụ “The Friends”, “Les Misérables”, “the future of work”, “I'm not a robot.” — phần đó sẽ chuyển sang giọng của ngôn ngữ đó và đọc nguyên văn. Nếu thiết bị thiếu giọng bản ngữ tương ứng, ứng dụng sẽ quay về phiên âm giọng Việt thay vì đọc sai giọng; tình trạng giọng Anh/Pháp/Trung trên máy được báo ngay dưới đây.</p>
+    <label for="foreignVoiceSelect">Giọng đọc ngoại ngữ</label>
+    <select id="foreignVoiceSelect">
+      <option value="single">Một giọng duy nhất — chỉ đổi quy tắc phát âm, không thay giọng (mặc định)</option>
+      <option value="native">Chuyển giọng bản ngữ cho tiêu đề/cụm/câu hoàn chỉnh</option>
+    </select>
+    <p class="note">Chọn “Một giọng duy nhất” thì mọi thứ đều do giọng Việt bạn đã chọn đọc, không bao giờ chuyển giọng: tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh được phiên âm thành âm tiết tiếng Việt để đọc trôi — “The Friends” đọc “đờ phen”, “Les Misérables” đọc “le mi dê ra bơ”, “I'm not a robot” đọc “ai em nốt ờ rô bốt”. Đánh đổi nói thẳng: một giọng thì liền mạch, không giật khi chuyển giọng, nhưng phát âm ngoại ngữ mang âm tiếng Việt; vài âm không có tương đương (th tiếng Anh, âm mũi và r tiếng Pháp) chỉ đọc gần đúng. Chữ Hán trong chế độ này chỉ phiên âm Hán-Việt khi có trong từ điển tích hợp hoặc từ điển của bạn; chữ lạ được giữ nguyên và giọng Việt có thể bỏ qua — muốn nghe đúng tiếng Trung thì chọn chuyển giọng bản ngữ. Từ điển phiên âm của bạn luôn thắng.</p>
     <label for="enVoiceSelect">Giọng tiếng Anh (cho tiêu đề/cụm/câu bản ngữ)</label>
     <select id="enVoiceSelect"></select>
     <p class="note" id="enVoiceHint"></p>
@@ -1856,6 +1862,16 @@ function qualifyForeignUnit(words, context) {
     if (words.length >= 3 && fn >= 1 && known >= 2) {
       return { lang: lang, kind: "phrase" };
     }
+    // Quoted/standalone phrase with a function word and no Vietnamese
+    // evidence is foreign even if content words are unknown
+    // ("the quick brown fox jumps").
+    if (words.length >= 3 && fn >= 1 && known >= 1 &&
+        words.every(function (w) {
+          return !VI_UNACCENTED[w.toLowerCase()] ||
+            EN_FUNCTION[w.toLowerCase()] || FR_FUNCTION[w.toLowerCase()];
+        })) {
+      return { lang: lang, kind: "phrase" };
+    }
     if (words.length >= 3 && known >= Math.ceil(words.length * 0.6)) {
       return { lang: lang, kind: "sentence" };
     }
@@ -2076,6 +2092,420 @@ function cleanNativeUnitText(text) {
     .trim();
 }
 
+
+// ===== Single-voice mode: respell foreign units for the Vietnamese voice =====
+// User rule: keep ONE voice; only the pronunciation rules change.
+// Complete foreign titles/phrases/sentences are respelled into
+// Vietnamese syllables so the chosen Vietnamese voice reads them
+// flowingly, never switching voices. Familiar phrases/words come from
+// dictionaries; unknown EN/FR words go through grapheme rules. The
+// personal dictionary always wins. Han text uses Sino-Vietnamese
+// readings from the built-in table; unknown characters are kept as-is
+// (the Vietnamese voice may skip them — stated in settings).
+var FOREIGN_PHRASE_DICT = {
+  "the friends": "đờ phen",
+  "les misérables": "le mi dê ra bơ",
+  "les miserables": "le mi dê ra bơ",
+  "i'm not a robot": "ai em nốt ờ rô bốt",
+  "im not a robot": "ai em nốt ờ rô bốt",
+  "letters from gretchin": "lét tờ phrom grét chin",
+  "the future of work": "đờ phiu chờ ốp uớc",
+  "les amis de la liberté": "le a mi đờ la li béc tê",
+  "les amis de l'abc": "le a mi đờ la bê xê",
+  "raison d'être": "rê dông đét tờ",
+  "machine learning": "mơ xin lơ ninh",
+  "artificial intelligence": "a ti phi sồ in te li jần",
+  "thank you": "then diu",
+  "thank you very much": "then diu ve ri mách",
+  "good morning": "gút mo ninh",
+  "good night": "gút nai",
+  "i love you": "ai lớp diu",
+  "merci beaucoup": "méc xi bô cu",
+  "bonjour à tous": "bông jua a tút",
+  "你好": "nỉ hảo",
+  "谢谢": "xie xie",
+  "朋友": "phấng dẩu"
+};
+var EN_WORD_RESPELL = {
+  "the":"đờ","a":"ờ","an":"ờn","of":"ốp","and":"en","or":"o","to":"tu",
+  "in":"in","on":"on","at":"ét","for":"pho","with":"uýt","from":"phrom",
+  "by":"bai","as":"ét","is":"ít","are":"a","was":"uót","were":"uơ",
+  "be":"bi","been":"bin","am":"em","do":"đu","does":"đớt","did":"đít",
+  "have":"hép","has":"hét","had":"hét","will":"uiu","would":"út",
+  "can":"ken","could":"cút","shall":"seo","should":"sút","may":"mây",
+  "might":"mai","must":"mớt","not":"nốt","no":"nâu","yes":"dét",
+  "if":"íp","when":"uen","while":"oai","because":"bi cót","but":"bớt",
+  "so":"xâu","than":"đen","then":"đen","there":"đe","here":"hia",
+  "this":"đít","that":"đét","these":"đít","those":"đâu","it":"ít",
+  "its":"ít","he":"hi","she":"si","they":"đây","we":"ui","you":"diu",
+  "i":"ai","me":"mi","him":"him","her":"hơ","us":"ớt","them":"đem",
+  "my":"mai","your":"do","his":"hít","their":"đe","our":"ao",
+  "who":"hu","which":"uých","what":"uốt","where":"ue","why":"oai",
+  "how":"hao","all":"ô","any":"e ni","some":"xăm","more":"mo",
+  "most":"mâu","other":"a đơ","into":"in tu","over":"âu vơ",
+  "under":"ăn đơ","after":"áp tờ","before":"bi pho","between":"bi tuin",
+  "through":"thru","about":"ờ bao","within":"ui đin","without":"ui đao",
+  "upon":"ờ pôn","per":"pơ","via":"vai ờ","i'm":"ai em","you're":"do",
+  "we're":"uia","they're":"đây ơ","it's":"ít","don't":"đôn",
+  "can't":"ken","won't":"uôn","isn't":"i dần","aren't":"a dần",
+  "robot":"rô bốt","friend":"phen","friends":"phen","letter":"lét tờ",
+  "letters":"lét tờ","future":"phiu chờ","work":"uớc","world":"uớc",
+  "love":"lớp","life":"lai","time":"tai","people":"pi pồ","way":"uây",
+  "day":"đây","man":"men","woman":"u mần","child":"chai","thing":"thing",
+  "story":"xto ri","book":"búc","word":"uớt","words":"uớt","name":"nây",
+  "home":"hôm","house":"hao","city":"xi ti","country":"căn tri",
+  "great":"grây","little":"lít tồ","own":"âu","old":"âu","right":"rai",
+  "big":"bích","high":"hai","different":"đíp phơ rần","small":"xmô",
+  "large":"lát","next":"néc","early":"ơ li","young":"dâng",
+  "important":"im po tần","few":"phiu","public":"pắp lích","bad":"bát",
+  "same":"xêm","able":"ây bồ","good":"gút","new":"niu","first":"phớt",
+  "last":"lát","long":"long","short":"xót","free":"phri","true":"tru",
+  "beautiful":"biu ti phồ","happy":"hép pi","morning":"mo ninh",
+  "night":"nai","thank":"then","thanks":"then","please":"plít",
+  "sorry":"xo ri","welcome":"ueo cằm","hello":"hê lô","goodbye":"gút bai",
+  "gretchin":"grét chin","gretchen":"grét chần","paris":"pa ri",
+  "france":"phrăn","french":"phren","english":"inh lít","vietnam":"việt nam"
+};
+var FR_WORD_RESPELL = {
+  "le":"lơ","la":"la","les":"le","un":"âng","une":"uyn","des":"đê",
+  "de":"đờ","du":"đu","au":"ô","aux":"ô","et":"ê","ou":"u","mais":"me",
+  "donc":"đông","car":"ca","que":"cơ","qui":"ki","quoi":"coa","dont":"đông",
+  "où":"u","quand":"căng","comment":"co măng","pourquoi":"pua coa",
+  "combien":"côm bi anh","est":"e","sont":"xông","suis":"xuy","es":"e",
+  "sommes":"xôm","êtes":"ét","ont":"ông","avons":"a vông","avez":"a vê",
+  "dans":"đăng","sur":"xuy","sous":"xu","chez":"sê","entre":"ăng tờ",
+  "vers":"ve","depuis":"đờ puy","pendant":"păng đăng","avant":"a văng",
+  "après":"a pre","contre":"công tờ","sans":"xăng","pour":"pua",
+  "avec":"a véc","par":"pa","en":"ăng","à":"a","ce":"xơ","cet":"xét",
+  "cette":"xét","ces":"xê","mon":"mông","ma":"ma","mes":"mê","ton":"tông",
+  "ta":"ta","tes":"tê","son":"xông","sa":"xa","ses":"xê","notre":"nốt tờ",
+  "nos":"nô","votre":"vốt tờ","vos":"vô","leur":"lơ","leurs":"lơ",
+  "je":"jơ","tu":"tuy","il":"in","elle":"en","nous":"nu","vous":"vu",
+  "ils":"in","elles":"en","on":"ông","ne":"nơ","pas":"pa","plus":"pluy",
+  "très":"tre","trop":"trô","peu":"pơ","assez":"a xê","bien":"bi anh",
+  "mal":"man","mieux":"mi ơ","moins":"mo anh","autant":"ô tăng",
+  "comme":"côm","aussi":"ô xi","déjà":"đê ja","encore":"ăng co",
+  "toujours":"tu jua","jamais":"ja me","souvent":"xu văng",
+  "parfois":"pa phoa","merci":"méc xi","bonjour":"bông jua",
+  "bonsoir":"bông xoa","oui":"ui","non":"nông","être":"ét tờ",
+  "avoir":"a voa","faire":"phe","aller":"a lê","venir":"vơ ni",
+  "voir":"voa","savoir":"xa voa","pouvoir":"pu voa","vouloir":"vu loa",
+  "devoir":"đờ voa","tout":"tu","toute":"tut","tous":"tút","toutes":"tut",
+  "même":"mem","autre":"ốt tờ","autres":"ốt tờ","chaque":"sác",
+  "aucun":"ô câng","aucune":"ô cuyn","ami":"a mi","amis":"a mi",
+  "liberté":"li béc tê","misérables":"mi dê ra bơ","raison":"rê dông",
+  "abc":"a bê xê","paris":"pa ri","france":"phrăng","amour":"a mua",
+  "vie":"vi","mort":"mo","temps":"tăng","jour":"jua","nuit":"nuy",
+  "homme":"ôm","femme":"pham","enfant":"ăng phăng","enfants":"ăng phăng","ville":"vin",
+  "monde":"mông","histoire":"ít toa","lettre":"lét tờ","lettres":"lét tờ",
+  "livre":"líp tờ","cœur":"cơ","âme":"am","dieu":"đi ơ","roi":"roa",
+  "peuple":"pớp tờ","révolution":"rê vô luy xi ông","république":"rê puy blích"
+};
+// Sino-Vietnamese readings for common Han characters. Unknown
+// characters stay as-is (settings note states this limit).
+var HAN_RESPELL = {
+  "人":"nhân","大":"đại","小":"tiểu","中":"trung","国":"quốc","文":"văn",
+  "学":"học","生":"sinh","先":"tiên","日":"nhật","月":"nguyệt","山":"sơn",
+  "水":"thủy","天":"thiên","地":"địa","心":"tâm","爱":"ái","友":"hữu",
+  "朋":"bằng","你":"nhĩ","我":"ngã","他":"tha","她":"tha","好":"hảo",
+  "谢":"tạ","是":"thị","的":"đích","了":"liễu","在":"tại","有":"hữu",
+  "和":"hòa","不":"bất","这":"giá","个":"cá","们":"môn","来":"lai",
+  "上":"thượng","下":"hạ","年":"niên","时":"thời","候":"hậu","现":"hiện",
+  "说":"thuyết","话":"thoại","语":"ngữ","言":"ngôn","书":"thư","读":"độc",
+  "写":"tả","听":"thính","看":"khán","想":"tưởng","知":"tri","道":"đạo",
+  "行":"hành","去":"khứ","到":"đáo","出":"xuất","入":"nhập","开":"khai",
+  "关":"quan","门":"môn","家":"gia","校":"hiệu","老":"lão","师":"sư",
+  "父":"phụ","母":"mẫu","子":"tử","女":"nữ","男":"nam","王":"vương",
+  "民":"dân","主":"chủ","义":"nghĩa","自":"tự","由":"do","平":"bình",
+  "等":"đẳng","革":"cách","命":"mệnh","历":"lịch","史":"sử","世":"thế",
+  "界":"giới","东":"đông","西":"tây","南":"nam","北":"bắc","京":"kinh",
+  "城":"thành","市":"thị","江":"giang","河":"hà","海":"hải","风":"phong",
+  "雨":"vũ","雪":"tuyết","花":"hoa","春":"xuân","夏":"hạ","秋":"thu",
+  "冬":"đông","光":"quang","明":"minh","暗":"ám","夜":"dạ","梦":"mộng",
+  "歌":"ca","诗":"thi","画":"họa","美":"mỹ","真":"chân","善":"thiện",
+  "力":"lực","强":"cường","新":"tân","旧":"cựu","长":"trường","高":"cao",
+  "远":"viễn","近":"cận","多":"đa","少":"thiểu","全":"toàn","一":"nhất",
+  "二":"nhị","三":"tam","四":"tứ","五":"ngũ","六":"lục","七":"thất",
+  "八":"bát","九":"cửu","十":"thập","百":"bách","千":"thiên","万":"vạn"
+};
+
+function stripForeignAccents(word) {
+  return String(word || "")
+    .replace(/[àáâãä]/gi, "a").replace(/[èéêë]/gi, "e")
+    .replace(/[ìíîï]/gi, "i").replace(/[òóôõö]/gi, "o")
+    .replace(/[ùúûü]/gi, "u").replace(/ý|ÿ/gi, "y")
+    .replace(/ç/gi, "c").replace(/ñ/gi, "n").replace(/œ/gi, "e")
+    .replace(/æ/gi, "e");
+}
+
+// Split a respelled sound stream into Vietnamese syllables. The stream
+// uses Vietnamese letters; each syllable is onset + vowel + optional
+// coda (p/t/c/m/n/ng/nh/ch). Invalid codas are simplified the way
+// Vietnamese speakers actually approximate foreign words.
+function vietSyllabify(stream) {
+  var s = String(stream || "").replace(/\s+/g, "");
+  if (!s) return "";
+  var vowels = "aăâeêioôơuưy";
+  var isV = function (ch) { return vowels.indexOf(ch) !== -1; };
+  var syllables = [];
+  var i = 0;
+  while (i < s.length) {
+    var onset = "";
+    while (i < s.length && !isV(s[i])) { onset += s[i]; i++; }
+    var nucleus = "";
+    while (i < s.length && isV(s[i])) { nucleus += s[i]; i++; }
+    if (!nucleus) {
+      // Trailing consonants with no vowel: attach simplified coda.
+      if (syllables.length && onset) {
+        var coda = onset.replace(/^(ng|nh|ch)/, "$1")
+          .replace(/^[bcdfghjklmnpqrstvwxz]+/, function (m) {
+            if (/^ng/.test(m)) return "ng";
+            if (/^nh/.test(m)) return "nh";
+            if (/^ch/.test(m)) return "ch";
+            var last = m.charAt(m.length - 1);
+            if ("ptcmn".indexOf(last) !== -1) return last;
+            if ("bdgz".indexOf(last) !== -1) return "t";
+            if ("fv".indexOf(last) !== -1) return "p";
+            if (last === "g") return "c";
+            return "";
+          });
+        syllables[syllables.length - 1] += coda;
+      }
+      break;
+    }
+    // Look ahead: consonants before the next vowel split into coda of
+    // this syllable + onset of the next.
+    var j = i;
+    var cons = "";
+    while (j < s.length && !isV(s[j])) { cons += s[j]; j++; }
+    var coda2 = "";
+    if (j >= s.length) {
+      // Word-final consonants: keep one valid coda.
+      if (/ng$/.test(cons) || cons === "ng") coda2 = "ng";
+      else if (/nh$/.test(cons)) coda2 = "nh";
+      else if (/ch$/.test(cons)) coda2 = "ch";
+      else if (cons) {
+        var lastCh = cons.charAt(cons.length - 1);
+        if ("ptcmn".indexOf(lastCh) !== -1) coda2 = lastCh;
+        else if ("bdgsz".indexOf(lastCh) !== -1) coda2 = "t";
+        else if ("fv".indexOf(lastCh) !== -1) coda2 = "p";
+        else if (lastCh === "g") coda2 = "c";
+        else if (lastCh === "l") coda2 = "n";
+        else if (lastCh === "r") coda2 = "";
+      }
+      i = j;
+    } else if (cons.length >= 2) {
+      // Two+ consonants between vowels: first may close this syllable.
+      var first = cons.charAt(0);
+      if ("ptcmn".indexOf(first) !== -1 && cons.length >= 2 &&
+          !/^(ng|nh|ch|ph|th|tr|kh|gh|gi|qu)/.test(cons)) {
+        coda2 = first;
+        i += 1;
+      }
+    }
+    // Keep only a Vietnamese-valid onset (str -> tr, ngf -> ph).
+    if (onset.length > 1 &&
+        !/^(ngh|ng|nh|ch|ph|th|tr|kh|gh|gi|qu)$/.test(onset)) {
+      var onsetMatch = onset.match(/(ngh|ng|nh|ch|ph|th|tr|kh|gh|gi|qu)$/);
+      onset = onsetMatch ? onsetMatch[1] : onset.charAt(onset.length - 1);
+    }
+    syllables.push(onset + nucleus + coda2);
+  }
+  return syllables.filter(Boolean).join(" ");
+}
+
+// English grapheme -> Vietnamese sound stream (approximation rules).
+function englishSoundStream(word) {
+  var w = stripForeignAccents(String(word || "").toLowerCase())
+    .replace(/['’]/g, "");
+  if (!w) return "";
+  // Silent final e after a consonant (make, future handled by dict).
+  var silentE = /[^aeiou]e$/.test(w) && /[aeiou]/.test(w.slice(0, -1));
+  var out = "";
+  var i = 0;
+  var n = w.length;
+  while (i < n) {
+    var rest = w.slice(i);
+    var ch = w[i];
+    var next = w[i + 1] || "";
+    if (rest.indexOf("tion") === 0) { out += "sân"; i += 4; continue; }
+    if (rest.indexOf("sion") === 0) { out += "dân"; i += 4; continue; }
+    if (rest.indexOf("ough") === 0) { out += "ốp"; i += 4; continue; }
+    if (rest.indexOf("augh") === 0) { out += "o"; i += 4; continue; }
+    if (rest.indexOf("eigh") === 0) { out += "ây"; i += 4; continue; }
+    if (rest.indexOf("igh") === 0) { out += "ai"; i += 3; continue; }
+    if (rest.indexOf("tch") === 0) { out += "ch"; i += 3; continue; }
+    if (rest.indexOf("dge") === 0) { out += "j"; i += 3; continue; }
+    if (rest.indexOf("th") === 0) { out += i === 0 ? "đ" : "t"; i += 2; continue; }
+    if (rest.indexOf("sh") === 0) { out += "s"; i += 2; continue; }
+    if (rest.indexOf("ch") === 0) { out += "ch"; i += 2; continue; }
+    if (rest.indexOf("ph") === 0) { out += "ph"; i += 2; continue; }
+    if (rest.indexOf("wh") === 0) { out += "u"; i += 2; continue; }
+    if (rest.indexOf("ck") === 0) { out += "c"; i += 2; continue; }
+    if (rest.indexOf("qu") === 0) { out += "qu"; i += 2; continue; }
+    if (rest.indexOf("ng") === 0 && i + 2 >= n) { out += "ng"; i += 2; continue; }
+    if (rest.indexOf("ee") === 0 || rest.indexOf("ea") === 0) { out += "i"; i += 2; continue; }
+    if (rest.indexOf("oo") === 0) { out += "u"; i += 2; continue; }
+    if (rest.indexOf("ou") === 0 || rest.indexOf("ow") === 0) { out += "ao"; i += 2; continue; }
+    if (rest.indexOf("oi") === 0 || rest.indexOf("oy") === 0) { out += "oi"; i += 2; continue; }
+    if (rest.indexOf("ai") === 0 || rest.indexOf("ay") === 0 ||
+        rest.indexOf("ey") === 0 || rest.indexOf("ei") === 0) { out += "ây"; i += 2; continue; }
+    if (rest.indexOf("au") === 0 || rest.indexOf("aw") === 0) { out += "o"; i += 2; continue; }
+    if (rest.indexOf("eu") === 0 || rest.indexOf("ew") === 0) { out += "iu"; i += 2; continue; }
+    if (rest.indexOf("ie") === 0) { out += "i"; i += 2; continue; }
+    if (rest.indexOf("ue") === 0 || rest.indexOf("ui") === 0) { out += "u"; i += 2; continue; }
+    if (rest.indexOf("oa") === 0) { out += "âu"; i += 2; continue; }
+    if ((rest.indexOf("er") === 0 || rest.indexOf("ir") === 0 ||
+         rest.indexOf("ur") === 0) && i + 2 >= n) { out += "ơ"; i += 2; continue; }
+    if (rest.indexOf("ar") === 0 && i + 2 >= n) { out += "a"; i += 2; continue; }
+    if (rest.indexOf("or") === 0 && i + 2 >= n) { out += "o"; i += 2; continue; }
+    if (ch === "e" && i === n - 1 && silentE) { i++; continue; }
+    // Doubled consonants collapse (letters -> leter-ish stream).
+    if (ch === next && "bcdfglmnprstz".indexOf(ch) !== -1) { i++; continue; }
+    if (ch === "a") { out += silentE && /[^aeiou]e$/.test(w) && i < n - 2 ? "ây" : "a"; i++; continue; }
+    if (ch === "e") { out += "e"; i++; continue; }
+    if (ch === "i") { out += silentE ? "ai" : "i"; i++; continue; }
+    if (ch === "o") { out += silentE ? "âu" : "o"; i++; continue; }
+    if (ch === "u") { out += "ă"; i++; continue; }
+    if (ch === "y") { out += i === 0 ? "d" : "i"; i++; continue; }
+    if (ch === "c") { out += "eiy".indexOf(next) !== -1 ? "x" : "c"; i++; continue; }
+    if (ch === "g") { out += "eiy".indexOf(next) !== -1 ? "j" : "g"; i++; continue; }
+    if (ch === "j") { out += "j"; i++; continue; }
+    if (ch === "x") { out += "x"; i++; continue; }
+    if (ch === "z") { out += "d"; i++; continue; }
+    if (ch === "w") { out += "u"; i++; continue; }
+    if (ch === "h") { i++; continue; }
+    if (ch === "r") { out += i === n - 1 ? "" : "r"; i++; continue; }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+// French grapheme -> Vietnamese sound stream (approximation rules;
+// nasals and the French r have no Vietnamese equivalent).
+function frenchSoundStream(word) {
+  var w = String(word || "").toLowerCase().replace(/['’]/g, "");
+  if (!w) return "";
+  // Silent final letters (e, s, t, d, x, p) in most French words.
+  var core = w.replace(/(e|s|t|d|x|p)$/, function (m, g, offset) {
+    return offset > 1 ? "" : m;
+  });
+  if (core.length < 2) core = w;
+  var out = "";
+  var i = 0;
+  var n = core.length;
+  while (i < n) {
+    var rest = core.slice(i);
+    var ch = core[i];
+    var next = core[i + 1] || "";
+    if (rest.indexOf("eau") === 0) { out += "ô"; i += 3; continue; }
+    if (rest.indexOf("tion") === 0) { out += "xi ông"; i += 4; continue; }
+    if (rest.indexOf("ille") === 0) { out += "i"; i += 4; continue; }
+    if (rest.indexOf("gn") === 0) { out += "nh"; i += 2; continue; }
+    if (rest.indexOf("ch") === 0) { out += "s"; i += 2; continue; }
+    if (rest.indexOf("ph") === 0) { out += "ph"; i += 2; continue; }
+    if (rest.indexOf("th") === 0) { out += "t"; i += 2; continue; }
+    if (rest.indexOf("qu") === 0) { out += "c"; i += 2; continue; }
+    if (rest.indexOf("gu") === 0 && "ei".indexOf(core[i + 2] || "") !== -1) {
+      out += "g"; i += 2; continue;
+    }
+    if (rest.indexOf("ou") === 0) { out += "u"; i += 2; continue; }
+    if (rest.indexOf("oi") === 0) { out += "oa"; i += 2; continue; }
+    if (rest.indexOf("ai") === 0 || rest.indexOf("ei") === 0) { out += "e"; i += 2; continue; }
+    if (rest.indexOf("eu") === 0 || rest.indexOf("œu") === 0) { out += "ơ"; i += 2; continue; }
+    if (rest.indexOf("au") === 0) { out += "ô"; i += 2; continue; }
+    if (rest.indexOf("on") === 0 && (i + 2 >= n || !"aeiouyàâéèêëîïôöùûü".includes(core[i + 2]))) {
+      out += "ông"; i += 2; continue;
+    }
+    if ((rest.indexOf("an") === 0 || rest.indexOf("en") === 0) &&
+        (i + 2 >= n || !"aeiouyàâéèêëîïôöùûü".includes(core[i + 2]))) {
+      out += "ăng"; i += 2; continue;
+    }
+    if (rest.indexOf("in") === 0 &&
+        (i + 2 >= n || !"aeiouyàâéèêëîïôöùûü".includes(core[i + 2]))) {
+      out += "anh"; i += 2; continue;
+    }
+    if (rest.indexOf("un") === 0 &&
+        (i + 2 >= n || !"aeiouyàâéèêëîïôöùûü".includes(core[i + 2]))) {
+      out += "âng"; i += 2; continue;
+    }
+    if ("àáâä".includes(ch)) { out += "a"; i++; continue; }
+    if ("èéêë".includes(ch)) { out += "e"; i++; continue; }
+    if ("ìíîï".includes(ch)) { out += "i"; i++; continue; }
+    if ("òóôõö".includes(ch)) { out += "ô"; i++; continue; }
+    if ("ùúûü".includes(ch)) { out += "uy"; i++; continue; }
+    if (ch === "ç") { out += "x"; i++; continue; }
+    if (ch === "œ" || ch === "æ") { out += "e"; i++; continue; }
+    if (ch === "y") { out += "i"; i++; continue; }
+    if (ch === "h") { i++; continue; }
+    if (ch === "j") { out += "j"; i++; continue; }
+    if (ch === "c") { out += "eiy".includes(next) ? "x" : "c"; i++; continue; }
+    if (ch === "g") { out += "eiy".includes(next) ? "j" : "g"; i++; continue; }
+    if (ch === "x") { out += "x"; i++; continue; }
+    if (ch === "f") { out += "ph"; i++; continue; }
+    if (ch === "r") { out += "r"; i++; continue; }
+    if (ch === next && "bcdfglmnprstz".includes(ch)) { i++; continue; }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function respellForeignWord(word, lang, personalDict) {
+  var personal = personalDict || {};
+  var lower = String(word || "").toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(personal, lower)) {
+    return personal[lower];
+  }
+  if (lang === "zh") {
+    return String(word || "").split("").map(function (ch) {
+      if (Object.prototype.hasOwnProperty.call(personal, ch)) return personal[ch];
+      return HAN_RESPELL[ch] || ch;
+    }).join(" ");
+  }
+  if (lang === "fr" && FR_WORD_RESPELL[lower]) return FR_WORD_RESPELL[lower];
+  if (lang === "en" && EN_WORD_RESPELL[lower]) return EN_WORD_RESPELL[lower];
+  if (PHONETIC_DICT[lower]) return PHONETIC_DICT[lower];
+  if (lang === "fr" && EN_WORD_RESPELL[lower] && !FR_WORD_RESPELL[lower]) {
+    // fall through to French rules rather than English reading
+  }
+  var stream = lang === "fr" ? frenchSoundStream(word) : englishSoundStream(word);
+  var syllables = vietSyllabify(stream);
+  return syllables || word;
+}
+
+// Respell a complete foreign unit for the single Vietnamese voice.
+// Personal multi-word terms win first, then the familiar-phrase
+// dictionary, then per-word dictionaries + grapheme rules.
+function respellForeignUnit(text, lang, personalDict) {
+  var personal = personalDict || {};
+  var cleaned = cleanNativeUnitText(text);
+  var key = cleaned.toLowerCase().replace(/[.!?…。！？]+$/, "").trim();
+  if (Object.prototype.hasOwnProperty.call(personal, key)) return personal[key];
+  if (FOREIGN_PHRASE_DICT[key]) return FOREIGN_PHRASE_DICT[key];
+  // Personal multi-word terms contained in the unit win over rules.
+  var phrases = Object.keys(personal).filter(function (k) { return /\s/.test(k.trim()); })
+    .sort(function (a, b) { return b.length - a.length; });
+  var placeholders = [];
+  var work = cleaned;
+  phrases.forEach(function (phrase) {
+    var esc = phrase.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+    var re = new RegExp("(^|[^A-Za-zÀ-ỹ\\u4e00-\\u9fff])(" + esc + ")(?![A-Za-zÀ-ỹ\\u4e00-\\u9fff])", "gi");
+    work = work.replace(re, function (all, pre) {
+      placeholders.push(personal[phrase]);
+      return pre + "\u0001" + (placeholders.length - 1) + "\u0002";
+    });
+  });
+  var out = work.replace(/[\u4e00-\u9fff]+|[A-Za-zÀ-ỹ]+(?:['’\-][A-Za-zÀ-ỹ]+)*/g,
+    function (word) { return respellForeignWord(word, lang, personal); });
+  out = out.replace(/\u0001(\d+)\u0002/g, function (all, n) {
+    return placeholders[Number(n)] || all;
+  });
+  return out.replace(/\s+/g, " ").trim();
+}
+
+
 // Prepare what will actually be spoken for one sentence.
 // mode: "phonetic" (default) | "native" | "off".
 // prosody: "light" (default in UI) | "medium" | "off". Turning prosody
@@ -2085,11 +2515,12 @@ function cleanNativeUnitText(text) {
 // term respelling; the genre profile then controls contour/pauses.
 // genreOption: genre key string, or {genre, verseLine, listItem,
 // listOrdinal, ordinalExplicit, listItemEnd, heading, nativeUnits,
-// availableLangs} from splitText. In phonetic mode, complete foreign
-// titles/phrases/sentences switch to their native voice (nativeUnits,
-// default ON); single terms stay respelled on the Vietnamese voice.
-// When availableLangs is an array without that language (device has
-// no such voice), the unit falls back to Vietnamese respelling.
+// availableLangs, foreignVoiceMode} from splitText. Complete foreign
+// titles/phrases/sentences follow foreignVoiceMode: "single" (the
+// DEFAULT — one Vietnamese voice, foreign units respelled into
+// Vietnamese syllables, never a voice switch) or "native" (switch to
+// that language's voice; when availableLangs lacks it, fall back to
+// Vietnamese respelling). Single terms stay respelled either way.
 // Returns [{text, lang, rateFactor, pitchOffset, pauseAfterMs,
 // endPauseMs, paraPauseMs, genre}] runs; display text is never touched.
 function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normalize, genreOption) {
@@ -2107,13 +2538,21 @@ function prepareSpoken(sentence, mode, mainLang, personalDict, prosody, normaliz
   if (opts.heading && opts.readHeadings === false) return [];
   var originalText = text;
   var base;
-  if (mode === "phonetic" && mainLang === "vi" && opts.nativeUnits !== false) {
+  var foreignVoiceMode = opts.foreignVoiceMode === "native" ? "native" : "single";
+  if (mainLang === "vi" && opts.nativeUnits !== false &&
+      (mode === "phonetic" || foreignVoiceMode === "single") && mode !== "off") {
     // Segment BEFORE normalization so quotes/italics/title case still
     // mark complete foreign units. Vietnamese segments then get the
     // usual normalization + respelling; native units stay verbatim.
     var guideOrdinalDone = false;
     base = splitNativeUnits(originalText, opts, personalDict).map(function (seg) {
       if (seg.lang !== "vi") {
+        if (foreignVoiceMode === "single") {
+          // One voice only: respell the whole foreign unit into
+          // Vietnamese syllables for the chosen Vietnamese voice.
+          return { text: respellForeignUnit(seg.text, seg.lang, personalDict),
+                   lang: "vi", nativeUnit: true, singleVoice: true };
+        }
         if (Array.isArray(opts.availableLangs) &&
             opts.availableLangs.indexOf(seg.lang) === -1) {
           // No native voice on this device: fall back to Vietnamese
@@ -2355,7 +2794,7 @@ function newId() {
    "addBookBtn","bookList","emptyLibrary","exportBtn","importInput","readerCard",
    "readerTitle","stats","genreChip","tocBtn","structurePanel","structureSummary","structureList","modeFull","modeBig","textView","bigView","bigSentence",
    "addBookmarkBtn","bookmarkList","noViVoice","voiceSelect","voiceHint",
-   "mixedModeSelect","nativeUnitsToggle","enVoiceSelect","enVoiceHint","prosodySelect","genreSelect","genreHint","readHeadingsToggle","normalizeToggle","phoneticTerm",
+   "mixedModeSelect","nativeUnitsToggle","foreignVoiceSelect","enVoiceSelect","enVoiceHint","prosodySelect","genreSelect","genreHint","readHeadingsToggle","normalizeToggle","phoneticTerm",
    "phoneticReading","phoneticAddBtn","phoneticList",
    "speedRange","speedValue","pitchRange","pitchValue","sleepSelect","sleepStatus",
    "wakeLockToggle","player","seek","progressPct","progressPos","prevParaBtn",
@@ -2515,6 +2954,7 @@ function newId() {
     els.pitchRange.value = book.pitch || 1;
     els.mixedModeSelect.value = book.mixedMode || "phonetic";
     els.nativeUnitsToggle.checked = book.nativeUnits !== false;
+    els.foreignVoiceSelect.value = book.foreignVoiceMode === "native" ? "native" : "single";
     els.prosodySelect.value = book.prosodyLevel || "light";
     els.genreSelect.value = (book.genreOverride && GENRE_PROFILES[book.genreOverride])
       ? book.genreOverride : "auto";
@@ -2757,7 +3197,9 @@ function newId() {
     if (!hasLang("en")) missing.push("tiếng Anh");
     if (!hasLang("fr")) missing.push("tiếng Pháp");
     if (!hasLang("zh")) missing.push("tiếng Trung");
-    els.enVoiceHint.textContent = !voices.length ? "" : missing.length ?
+    els.enVoiceHint.textContent = (current && current.foreignVoiceMode !== "native")
+      ? "Đang ở chế độ một giọng duy nhất nên giọng Anh/Pháp/Trung không được dùng; chọn “Chuyển giọng bản ngữ” ở trên nếu muốn đổi."
+      : !voices.length ? "" : missing.length ?
       "Thiết bị chưa có giọng " + missing.join(", ") +
       " — tiêu đề/cụm/câu hoàn chỉnh bằng ngôn ngữ đó sẽ quay về phiên âm giọng Việt thay vì đọc sai giọng. Hãy tải thêm giọng trong cài đặt hệ điều hành nếu muốn nghe giọng bản ngữ." :
       "Thiết bị đã có giọng Anh, Pháp và Trung cho tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh.";
@@ -2810,12 +3252,15 @@ function newId() {
     var lang = detectLanguage(current.text);
     var voice = pickVoice();
     var mode = current.mixedMode || "phonetic";
-    var modeText = mode === "phonetic" ?
-      (current.nativeUnits === false
-        ? " Thuật ngữ ngoại ngữ sẽ đọc phiên âm bằng giọng Việt (AI → ây ai)."
-        : " Thuật ngữ đơn lẻ đọc phiên âm giọng Việt (AI → ây ai); tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh chuyển giọng bản ngữ.") :
-      mode === "native" ? " Cụm ngoại ngữ sẽ chuyển sang giọng bản ngữ." :
-      " Đang tắt xử lý thuật ngữ ngoại ngữ.";
+    var singleVoice = current.foreignVoiceMode !== "native";
+    var modeText = mode === "off" ? " Đang tắt xử lý thuật ngữ ngoại ngữ." :
+      singleVoice
+        ? " Một giọng duy nhất: thuật ngữ lẫn tiêu đề/cụm/câu ngoại ngữ đều phiên âm theo âm tiếng Việt (AI → ây ai, The Friends → đờ phen), không thay giọng."
+        : mode === "phonetic"
+          ? (current.nativeUnits === false
+            ? " Thuật ngữ ngoại ngữ sẽ đọc phiên âm bằng giọng Việt (AI → ây ai)."
+            : " Thuật ngữ đơn lẻ đọc phiên âm giọng Việt (AI → ây ai); tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh chuyển giọng bản ngữ.")
+          : " Cụm ngoại ngữ sẽ chuyển sang giọng bản ngữ.";
     els.voiceHint.textContent = "Văn bản có vẻ là " + langName(lang) + "." +
       (voice ? " Giọng sẽ dùng: " + voice.name + " (" + voice.lang + ")." :
                " Thiết bị chưa báo giọng nào — hãy bấm Phát thử, hoặc cài giọng trong cài đặt hệ điều hành.") +
@@ -2864,6 +3309,7 @@ function newId() {
         headingKind: sent.heading ? headingInfo(sent.text).kind : null,
         readHeadings: current.readHeadings !== false,
         nativeUnits: current.nativeUnits !== false,
+        foreignVoiceMode: current.foreignVoiceMode === "native" ? "native" : "single",
         availableLangs: voices.length ? Array.from(new Set(voices.map(
           function (v) {
             return (v.lang || "").toLowerCase().split(/[-_]/)[0];
@@ -3232,6 +3678,16 @@ function newId() {
       ? "Tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh sẽ đọc giọng bản ngữ, áp dụng từ câu tiếp theo."
       : "Đã tắt chuyển giọng bản ngữ cho tiêu đề/cụm/câu, áp dụng từ câu tiếp theo.");
   });
+  els.foreignVoiceSelect.addEventListener("change", function () {
+    if (!current) return;
+    current.foreignVoiceMode = els.foreignVoiceSelect.value === "native" ? "native" : "single";
+    store.saveBook(current);
+    populateVoices();
+    updateVoiceHint();
+    toast(current.foreignVoiceMode === "single"
+      ? "Một giọng duy nhất: ngoại ngữ sẽ phiên âm theo âm tiếng Việt, không thay giọng, áp dụng từ câu tiếp theo."
+      : "Tiêu đề/cụm/câu ngoại ngữ hoàn chỉnh sẽ chuyển giọng bản ngữ, áp dụng từ câu tiếp theo.");
+  });
   els.enVoiceSelect.addEventListener("change", function () {
     if (!current) return;
     current.enVoiceURI = els.enVoiceSelect.value || "";
@@ -3352,7 +3808,7 @@ function newId() {
     var book = {
       id: newId(), title: title, text: text,
       position: 0, speed: 1, pitch: 1, voiceURI: "",
-      mixedMode: "phonetic", nativeUnits: true, enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto", readHeadings: true, normalizeSpeech: true,
+      mixedMode: "phonetic", nativeUnits: true, foreignVoiceMode: "single", enVoiceURI: "", prosodyLevel: "light", genreOverride: "auto", readHeadings: true, normalizeSpeech: true,
       bookmarks: [], createdAt: Date.now(), updatedAt: Date.now()
     };
     store.saveBook(book).then(function () {
@@ -3403,6 +3859,7 @@ function newId() {
           voiceURI: b.voiceURI || "",
           mixedMode: b.mixedMode || "phonetic",
           nativeUnits: b.nativeUnits !== false,
+          foreignVoiceMode: b.foreignVoiceMode === "native" ? "native" : "single",
           enVoiceURI: b.enVoiceURI || "",
           prosodyLevel: b.prosodyLevel || "light",
           genreOverride: (b.genreOverride && GENRE_PROFILES[b.genreOverride])

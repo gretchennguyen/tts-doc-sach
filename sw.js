@@ -1,7 +1,7 @@
 "use strict";
 /* Đọc Sách Nguyên Văn — offline app shell cache. Relative paths only,
    so it works under a GitHub Pages repo subpath. */
-var CACHE_NAME = "doc-sach-nguyen-van-v6";
+var CACHE_NAME = "doc-sach-nguyen-van-v7";
 var APP_SHELL = [
   "./",
   "index.html",
