@@ -702,10 +702,72 @@ function listLineOrdinal(line) {
   return m ? parseInt(m[1], 10) : null;
 }
 
+
+// Vietnamese novel structure without the word "Chương" (e.g. the
+// calibre Les Misérables): "PHẦN THỨ NHẤT / _ FANTINE _ / QUYỂN I /
+// MỘT CHÍNH NHÂN QUÂN TỬ", chapters are a standalone roman numeral
+// line followed by an ALL-CAPS title line ("I / ÔNG MYRIEL [4]").
+var VI_ORDINAL_WORDS = ["nhất","hai","ba","tư","năm","sáu","bảy","tám","chín","mười"];
+function stripHeadingDecor(t) {
+  return String(t == null ? "" : t).replace(/[\f\v]/g, " ").trim()
+    .replace(/^_+\s*/, "").replace(/\s*_+$/, "")
+    .replace(/\s*\[\d+\]\s*$/, "").replace(/\s+/g, " ").trim();
+}
+function isAllCapsTitleLine(line) {
+  var t = stripHeadingDecor(line);
+  if (!t || t.length > 90 || countWordsIn(t) > 14) return false;
+  var letters = t.replace(/[^A-Za-zÀ-ỹ]/g, "");
+  return letters.length >= 3 && t === t.toUpperCase() &&
+    /[A-ZÀ-Ỹ]/.test(t) && !/[.!…]$/.test(t);
+}
+function isStandaloneRomanLine(line) {
+  var t = String(line == null ? "" : line).replace(/[\f\v]/g, " ").trim();
+  return /^[IVXLCDM]{1,7}$/.test(t) &&
+    /^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(t);
+}
+// "FANTINE" -> "Fantine", "TÌNH CA PHỐ PLUMET" -> "Tình ca phố
+// Plumet", "MỘT CHÍNH NHÂN QUÂN TỬ" -> "Một chính nhân quân tử":
+// sentence case, but foreign (undiacritised) name words stay capped.
+function prettyCapsName(t) {
+  var words = stripHeadingDecor(t).split(/\s+/).filter(Boolean);
+  var diacriticRe = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+  var nameHasDiacritics = words.some(function (w) {
+    return diacriticRe.test(w);
+  });
+  return words.map(function (w, i) {
+    var lower = w.toLowerCase();
+    var foreign = !diacriticRe.test(w) &&
+      (!nameHasDiacritics || i === words.length - 1 ||
+       !(typeof VI_UNACCENTED !== "undefined" && VI_UNACCENTED[lower]));
+    if (i === 0 || foreign) {
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    }
+    return lower;
+  }).join(" ");
+}
+function parsePartThuHeading(line) {
+  var t = stripHeadingDecor(line);
+  var m = t.match(/^phần\s+thứ\s+(nhất|hai|ba|tư|năm|sáu|bảy|tám|chín|mười|\d+)(?=\s|:|\.|-|–|—|$)\s*[:.\-–—]?\s*(.*)$/i);
+  if (!m) return null;
+  var ord = /^\d+$/.test(m[1])
+    ? (VI_ORDINAL_WORDS[parseInt(m[1], 10) - 1] || m[1])
+    : m[1].toLowerCase();
+  return { label: "Phần thứ " + ord, name: (m[2] || "").trim() };
+}
+function parseQuyenHeading(line) {
+  var t = stripHeadingDecor(line);
+  var m = t.match(/^quyển\s+([IVXLCDM]+|\d+)\b\s*[:.\-–—]?\s*(.*)$/i);
+  if (!m) return null;
+  return { label: "Quyển " + m[1].toUpperCase(), name: (m[2] || "").trim() };
+}
+
 function isHeadingLine(line) {
   var t = String(line || "").trim();
   if (!t || t.length > 90 || countWordsIn(t) > 14) return false;
   if (/^#{1,6}\s+/.test(t)) return true;
+  if (parsePartThuHeading(t) || parseQuyenHeading(t)) return true;
+  if (isStandaloneRomanLine(t)) return true;
+  if (isAllCapsTitleLine(t)) return true;
   if (/^(chương|phần|hồi|mục|bài|cảnh|đoạn|quyển|tập|chapter|part|section|scene|act|book|volume|tome|livre|chapitre|partie)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) return true;
   if (/^\d+(?:\.\d+){1,3}\.?\s+[A-ZÀ-Ỹ]/.test(t) && !/[.!?…]$/.test(t)) return true;
   if (/^\d{1,2}[.)]\s+[A-ZÀ-Ỹ]/.test(t) && !/[.!?…]$/.test(t) &&
@@ -1880,10 +1942,30 @@ function detectSectionGenres(text) {
 // unit to its section so navigation, progress and per-section genre
 // all agree.
 function headingInfo(text) {
-  var t = String(text == null ? "" : text).trim();
+  var t = String(text == null ? "" : text).replace(/[\f\v]/g, " ").trim();
   var md = t.match(/^(#{1,6})\s+(.+)$/);
   if (md) return { level: md[1].length, kind: "section", title: md[2].trim() };
-  if (/^(phần|hồi|quyển|tập|part|act|book|volume|tome|livre|partie)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) {
+  var partThu = parsePartThuHeading(t);
+  if (partThu) {
+    return { level: 1, kind: "part", partThu: true,
+      title: partThu.label + (partThu.name
+        ? ": " + prettyCapsName(partThu.name) : "") };
+  }
+  var quyen = parseQuyenHeading(t);
+  if (quyen) {
+    return { level: 2, kind: "quyen",
+      title: quyen.label + (quyen.name
+        ? ": " + prettyCapsName(quyen.name) : "") };
+  }
+  if (isStandaloneRomanLine(t)) {
+    return { level: 3, kind: "chapter", roman: true, title: t };
+  }
+  var romanTitle = t.match(/^([IVXLCDM]{1,7})[.)]\s+(.+)$/);
+  if (romanTitle && isAllCapsTitleLine(romanTitle[2])) {
+    return { level: 3, kind: "chapter",
+      title: romanTitle[1] + ". " + stripHeadingDecor(romanTitle[2]) };
+  }
+  if (/^(phần|hồi|tập|part|act|book|volume|tome|livre|partie)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) {
     return { level: 1, kind: "part", title: t };
   }
   if (/^(chương|chapter|chapitre)\s+(\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/i.test(t)) {
@@ -1905,9 +1987,9 @@ function headingInfo(text) {
   if (/^(?:\d{1,2}|[A-ZÀ-Ỹ])[.)]\s+\S/.test(t)) {
     return { level: 3, kind: "section", title: t };
   }
-  var letters = t.replace(/[^A-Za-zÀ-ỹ]/g, "");
-  if (letters.length >= 4 && t === t.toUpperCase() && t.length <= 90) {
-    return { level: 2, kind: "section", title: t };
+  if (isAllCapsTitleLine(t)) {
+    return { level: 3, kind: "caps", caps: true,
+      title: stripHeadingDecor(t) };
   }
   return { level: 3, kind: "section", title: t };
 }
@@ -1931,6 +2013,7 @@ function analyzeStructure(text, providedUnits) {
   var starts = []; // {startIdx, level, kind, title, auto}
   var hasHeadings = false;
   var currentLevel = 1;
+  var seenPartOrQuyen = false;
   var i = 0;
   var pushStart = function (startIdx, level, kind, title, auto) {
     if (starts.length && starts[starts.length - 1].startIdx === startIdx) {
@@ -1954,9 +2037,34 @@ function analyzeStructure(text, providedUnits) {
     if (u.heading) {
       var info = headingInfo(u.text);
       hasHeadings = true;
+      // Merge a following ALL-CAPS name/title line into the heading
+      // above it: PHẦN THỨ NHẤT + _ FANTINE _, QUYỂN I + MỘT CHÍNH
+      // NHÂN QUÂN TỬ, I + ÔNG MYRIEL [4] -> one TOC entry each.
+      var nextInfo = (i + 1 < units.length && units[i + 1].heading)
+        ? headingInfo(units[i + 1].text) : null;
+      var consumed = 1;
+      if (nextInfo && nextInfo.caps &&
+          (info.kind === "part" || info.kind === "quyen" ||
+           info.roman)) {
+        info.title = info.roman
+          ? info.title + ". " + nextInfo.title
+          : info.title + ": " + prettyCapsName(nextInfo.title);
+        consumed = 2;
+      } else if (info.caps) {
+        // Standalone caps title: a chapter inside a Phần/Quyển
+        // structure, a plain section heading otherwise.
+        info.kind = seenPartOrQuyen ? "chapter" : "section";
+        info.level = seenPartOrQuyen ? 3 : 2;
+      } else if (info.kind === "chapter" && seenPartOrQuyen &&
+                 info.level < 3) {
+        info.level = 3;
+      }
+      if (info.kind === "part" || info.kind === "quyen") {
+        seenPartOrQuyen = true;
+      }
       currentLevel = info.level;
       pushStart(i, info.level, info.kind, info.title, false);
-      i++;
+      i += consumed;
       continue;
     }
     // Verse / list / long-quote / embedded-letter blocks become their
@@ -3264,6 +3372,13 @@ function applyPdfStructure(structure, units, pdf) {
 
   // Page boundaries: annotate a section that already starts there,
   // otherwise insert a "Trang N" entry nested under its section.
+  // When real chapter structure exists (Phần/Quyển/Chương or a PDF
+  // outline), page markers stay secondary metadata only — they do
+  // not enter the section list / main TOC at all.
+  var hasRealStructure = outline.length > 0 || sections.some(function (sec) {
+    return sec.kind === "part" || sec.kind === "quyen" ||
+      sec.kind === "chapter";
+  });
   var byStart = {};
   sections.forEach(function (sec) { byStart[sec.startIdx] = sec; });
   var pageAtStart = {}; // startIdx -> last page landing there
@@ -3281,6 +3396,10 @@ function applyPdfStructure(structure, units, pdf) {
     sections.forEach(function (sec) {
       if (sec.startIdx <= startIdx) containing = sec;
     });
+    if (hasRealStructure) {
+      if (containing && !containing.page) containing.page = page;
+      return;
+    }
     sections.push({ startIdx: startIdx,
       level: Math.min((containing ? containing.level : 1) + 1, 5),
       kind: "page", title: "Trang " + page, auto: true, page: page });
@@ -3299,7 +3418,7 @@ function applyPdfStructure(structure, units, pdf) {
   });
   return { sections: sections, sentenceSection: sentenceSection,
            hasHeadings: structure.hasHeadings || outline.length > 0,
-           pdfOutline: outline.length > 0 };
+           pdfOutline: outline.length > 0, pageStart: pageStart };
 }
 
 // ----- Keyword section filter -----
@@ -3517,16 +3636,34 @@ var LARGE_BOOK_THRESHOLD = 600000;
 var LARGE_BOOK_TARGET = 550000;
 
 function splitHeadingInfo(line) {
-  var t = String(line == null ? "" : line).trim();
+  var t = String(line == null ? "" : line).replace(/[\f\v]/g, " ").trim();
   if (!t || t.length > 120) return null;
   var md = t.match(/^(#{1,6})\s+(.+)$/);
   if (md) return { level: md[1].length, kind: md[1].length <= 1 ? "part" : "chapter", title: md[2].trim() };
+  var partThu = parsePartThuHeading(t);
+  if (partThu) {
+    return { level: 1, kind: "part", naturalPart: true,
+      title: partThu.label + (partThu.name
+        ? ": " + prettyCapsName(partThu.name) : "") };
+  }
+  var quyen = parseQuyenHeading(t);
+  if (quyen) {
+    return { level: 2, kind: "quyen",
+      title: quyen.label + (quyen.name
+        ? ": " + prettyCapsName(quyen.name) : "") };
+  }
+  if (isStandaloneRomanLine(t)) {
+    return { level: 3, kind: "chapter", roman: true, title: t };
+  }
   var num = "(\\d+|[IVXLCDM]+|premier|première|deuxième|troisième|quatrième|cinquième|sixième|septième|huitième|neuvième|dixième|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)";
-  if (new RegExp("^(phần|hồi|quyển|tập|part|act|book|volume|tome|livre|partie)\\s+" + num + "\\b", "i").test(t)) {
+  if (new RegExp("^(phần|hồi|tập|part|act|book|volume|tome|livre|partie)\\s+" + num + "\\b", "i").test(t)) {
     return { level: 1, kind: "part", title: t };
   }
   if (new RegExp("^(chương|chapter|chapitre|canto)\\s+" + num + "\\b", "i").test(t)) {
     return { level: 2, kind: "chapter", title: t };
+  }
+  if (isAllCapsTitleLine(t)) {
+    return { level: 3, kind: "caps", caps: true, title: stripHeadingDecor(t) };
   }
   return null;
 }
@@ -3549,7 +3686,9 @@ function splitBlocksWithMeta(text, maxBlockChars) {
       headingTitle: heading ? heading.title : "",
       headingKind: heading ? heading.kind : "",
       headingLevel: heading ? heading.level : 0,
-      chapterStart: !!heading
+      headingRoman: !!(heading && heading.roman),
+      naturalPart: !!(heading && heading.naturalPart),
+      chapterStart: !!heading && heading.kind !== "caps"
     };
     if (block.length <= maxBlockChars) { blocks.push(meta); return; }
     // One enormous block (no blank lines): subdivide at line, then
@@ -3580,10 +3719,31 @@ function splitBlocksWithMeta(text, maxBlockChars) {
         headingTitle: pi === 0 ? meta.headingTitle : "",
         headingKind: pi === 0 ? meta.headingKind : "",
         headingLevel: pi === 0 ? meta.headingLevel : 0,
+        headingRoman: pi === 0 && meta.headingRoman,
+        naturalPart: pi === 0 && meta.naturalPart,
         chapterStart: pi === 0 && meta.chapterStart
       });
     });
   });
+  // Merge ALL-CAPS name/title blocks into the heading above them
+  // (PHẦN THỨ NHẤT + _ FANTINE _, QUYỂN I + title, I + ÔNG MYRIEL).
+  // A caps block left over is a standalone chapter title.
+  for (var bi = 0; bi < blocks.length; bi++) {
+    var b = blocks[bi];
+    var next = blocks[bi + 1];
+    if (next && next.headingKind === "caps" &&
+        (b.headingKind === "part" || b.headingKind === "quyen" ||
+         b.headingRoman)) {
+      b.headingTitle = b.headingRoman
+        ? b.headingTitle + ". " + next.headingTitle
+        : b.headingTitle + ": " + prettyCapsName(next.headingTitle);
+      next.headingKind = "headingName";
+      next.chapterStart = false;
+    } else if (b.headingKind === "caps") {
+      b.headingKind = "chapter";
+      b.chapterStart = true;
+    }
+  }
   return blocks;
 }
 
@@ -3599,8 +3759,10 @@ function splitLargeText(text, opts) {
   var totalChars = blocks.reduce(function (a, b) { return a + b.chars + 2; }, 0);
 
   var makePart = function (partBlocks) {
-    var chapters = partBlocks.filter(function (b) { return b.chapterStart; })
-      .map(function (b) { return b.headingTitle; });
+    var chapters = partBlocks.filter(function (b) {
+      return b.chapterStart && b.headingKind === "chapter";
+    }).map(function (b) { return b.headingTitle; });
+    var natural = partBlocks.filter(function (b) { return b.naturalPart; })[0];
     var partText = partBlocks.map(function (b) { return b.text; }).join("\n\n");
     return {
       text: partText,
@@ -3611,13 +3773,72 @@ function splitLargeText(text, opts) {
       firstChapter: chapters.length ? chapters[0] : "",
       lastChapter: chapters.length ? chapters[chapters.length - 1] : "",
       paraStart: partBlocks.length ? partBlocks[0].para : 0,
-      paraEnd: partBlocks.length ? partBlocks[partBlocks.length - 1].para : 0
+      paraEnd: partBlocks.length ? partBlocks[partBlocks.length - 1].para : 0,
+      naturalTitle: natural ? natural.headingTitle : ""
     };
   };
 
   if (!blocks.length) return [];
   if (mode === "auto" && totalChars <= threshold) return [makePart(blocks)];
   if (mode !== "auto" && totalChars <= target) return [makePart(blocks)];
+
+  // The work's own PHẦN boundaries win over the size threshold:
+  // Les Misérables splits into exactly its five parts, never by
+  // page. A natural part is only sub-split (at QUYỂN/chapter
+  // boundaries) when it is far beyond a readable part size.
+  if (mode !== "size") {
+    var partStarts = [];
+    blocks.forEach(function (b, i) { if (b.naturalPart) partStarts.push(i); });
+    if (partStarts.length >= 2) {
+      var naturalCap = Math.max(target * 2.2, 1100000);
+      var naturalParts = [];
+      partStarts.forEach(function (startAt, pi) {
+        var from = pi === 0 ? 0 : startAt;
+        var to = pi + 1 < partStarts.length ? partStarts[pi + 1] : blocks.length;
+        var segment = blocks.slice(from, to);
+        var segChars = segment.reduce(function (a, b) {
+          return a + b.chars + 2;
+        }, 0);
+        if (segChars <= naturalCap) {
+          naturalParts.push(makePart(segment));
+          return;
+        }
+        // Oversize natural part: sub-split at QUYỂN/chapter starts.
+        var sub = [], subChars = 0, subIndex = 0;
+        var segNatural = segment.filter(function (b) {
+          return b.naturalPart;
+        })[0];
+        var flushSub = function () {
+          if (!sub.length) return;
+          var made = makePart(sub);
+          subIndex++;
+          made.naturalTitle = (made.naturalTitle ||
+            (segNatural ? segNatural.headingTitle : "Phần")) +
+            " — đoạn " + subIndex;
+          naturalParts.push(made);
+          sub = []; subChars = 0;
+        };
+        segment.forEach(function (b) {
+          var boundary = b.headingKind === "quyen" ||
+            b.headingKind === "chapter";
+          if (sub.length && boundary && subChars >= naturalCap * 0.62) {
+            flushSub();
+          } else if (sub.length && subChars + b.chars > naturalCap &&
+                     subChars >= naturalCap * 0.62) {
+            flushSub();
+          }
+          sub.push(b);
+          subChars += b.chars + 2;
+        });
+        flushSub();
+      });
+      naturalParts.forEach(function (part, i) {
+        part.index = i + 1;
+        part.count = naturalParts.length;
+      });
+      return naturalParts;
+    }
+  }
 
   var parts = [];
   var current = [];
@@ -3681,8 +3902,11 @@ function splitLargeText(text, opts) {
   return parts;
 }
 
-function splitPartTitle(baseTitle, index, count) {
+function splitPartTitle(baseTitle, index, count, part) {
   var base = String(baseTitle || "Không tên").trim() || "Không tên";
+  if (count > 1 && part && part.naturalTitle) {
+    return base + " — " + part.naturalTitle;
+  }
   return count > 1 ? base + " — Phần " + index + "/" + count : base;
 }
 
@@ -4735,8 +4959,28 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
   var STRUCTURE_RENDER_CAP = 320;
   function structureSectionsToRender() {
     var all = structure.sections;
-    if (all.length <= STRUCTURE_RENDER_CAP) return all;
     var active = sectionIndexForSentence(structure, idx);
+    // With real Phần/Quyển/Chương structure the main TOC shows
+    // those headings only — PDF page markers and auto subdivisions
+    // stay out of it (navigation buttons still walk every section).
+    var hasReal = all.some(function (sec) {
+      return sec.kind === "part" || sec.kind === "quyen" ||
+        sec.kind === "chapter";
+    });
+    if (hasReal) {
+      var headings = all.filter(function (sec) {
+        return sec.kind === "part" || sec.kind === "quyen" ||
+          sec.kind === "chapter" || sec.kind === "intro";
+      });
+      if (headings.length <= STRUCTURE_RENDER_CAP) return headings;
+      var hPos = headings.findIndex(function (sec) {
+        return sec.startIdx <= idx;
+      });
+      var hFrom = Math.max(0, Math.min(hPos - 120,
+        headings.length - STRUCTURE_RENDER_CAP));
+      return headings.slice(hFrom, hFrom + STRUCTURE_RENDER_CAP);
+    }
+    if (all.length <= STRUCTURE_RENDER_CAP) return all;
     var important = all.filter(function (sec) {
       return sec.id === active || !sec.auto ||
         sec.kind === "part" || sec.kind === "chapter" ||
@@ -4755,7 +4999,7 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     els.structureList.innerHTML = "";
     if (!structure || !structure.sections.length) return;
     var chapterCount = structure.sections.filter(function (s) {
-      return s.kind === "chapter" || s.kind === "part";
+      return s.kind === "chapter";
     }).length;
     els.structureSummary.textContent = chapterCount >= 2
       ? "Mục lục (" + chapterCount + " chương) — chạm một chương để nghe ngay từ đó"
@@ -5099,7 +5343,7 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
       var nextSec = sectionIndexForSentence(structure, idx + 1);
       if (nextSec !== curSec) {
         var nextKind = structure.sections[nextSec].kind;
-        endBoundary = (nextKind === "chapter" || nextKind === "part") ? "chapter"
+        endBoundary = (nextKind === "chapter" || nextKind === "part" || nextKind === "quyen") ? "chapter"
           : nextKind === "scene" ? "scene" : "section";
       } else if (sentences[idx + 1].para !== sent.para) {
         endBoundary = "paragraph";
@@ -5632,7 +5876,7 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
     var books = parts.map(function (part, i) {
       var book = {
         id: ids[i],
-        title: splitPartTitle(baseTitle, i + 1, parts.length),
+        title: splitPartTitle(baseTitle, i + 1, parts.length, part),
         text: part.text,
         position: i === 0 ? (opts.position || 0) : 0,
         bookmarks: i === 0 && Array.isArray(opts.bookmarks) ? opts.bookmarks : [],
@@ -5757,7 +6001,7 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
       var meta = document.createElement("div");
       meta.className = "split-part-meta";
       var title = document.createElement("strong");
-      title.textContent = splitPartTitle(draft.title, i + 1, parts.length);
+      title.textContent = splitPartTitle(draft.title, i + 1, parts.length, part);
       var sub = document.createElement("div");
       sub.className = "note";
       sub.textContent = part.charCount.toLocaleString("vi-VN") + " ký tự · " +
@@ -5776,7 +6020,7 @@ els.normalizeToggle.checked = book.normalizeSpeech !== false;
         var blob = new Blob([part.text], { type: "text/plain;charset=utf-8" });
         var a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = splitPartTitle(draft.title, i + 1, parts.length)
+        a.download = splitPartTitle(draft.title, i + 1, parts.length, part)
           .replace(/[\\/:*?"<>|]/g, "-") + ".txt";
         document.body.appendChild(a);
         a.click();
